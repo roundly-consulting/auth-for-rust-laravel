@@ -241,7 +241,7 @@ pub async fn logout_everywhere(
 ) -> laravel::Result<u8> {
     let registry = laravel::resolve::<GuardRegistry>().await?;
     let config = registry.get(&guard)?;
-    let account = match crate::support::canonical_key(&id) {
+    let account = match package_toolkit_for_rust_laravel::reference::parse_int_key(&id) {
         Some(key) => config.find_by_key(key).await?,
         None => None,
     };

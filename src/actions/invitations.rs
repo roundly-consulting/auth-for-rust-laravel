@@ -109,10 +109,7 @@ impl CreateInvitation {
             guard: guard.name().to_owned(),
             email: email,
             inviter_type: data.invited_by.as_ref().map(|inviter| inviter.kind.clone()),
-            inviter_id: data
-                .invited_by
-                .as_ref()
-                .and_then(|inviter| crate::support::int_key(&inviter.id)),
+            inviter_id: data.invited_by.as_ref().and_then(|inviter| inviter.id.as_int()),
             payload: if data.payload.is_empty() {
                 None
             } else {

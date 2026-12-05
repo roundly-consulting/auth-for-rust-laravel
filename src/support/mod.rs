@@ -131,21 +131,3 @@ static IDENTIFIER: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[A-Z
 pub(crate) fn is_identifier(name: &str) -> bool {
     IDENTIFIER.as_ref().is_some_and(|pattern| pattern.is_match(name))
 }
-
-/// The key PHP's `AccountRepository::wellFormedKey` accepts: canonical non-negative digits
-/// (`"05"` and `"+5"` name no account).
-pub(crate) fn canonical_key(raw: &str) -> Option<i64> {
-    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let key: i64 = raw.parse().ok()?;
-    (key.to_string() == raw).then_some(key)
-}
-
-/// The integer key of a model reference (account keys are integers).
-pub(crate) fn int_key(key: &package_toolkit_for_rust_laravel::reference::RefKey) -> Option<i64> {
-    match key {
-        package_toolkit_for_rust_laravel::reference::RefKey::Int(id) => Some(*id),
-        package_toolkit_for_rust_laravel::reference::RefKey::String(id) => canonical_key(id),
-    }
-}

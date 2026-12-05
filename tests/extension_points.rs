@@ -292,3 +292,55 @@ async fn a_login_result_exposes_its_parts(app: Application) {
     assert!(actor.is(&user.reference()));
     let _ = app;
 }
+
+/// Inserts the account, then fails: a host creator with a second write that breaks.
+struct HalfCreator;
+
+#[async_trait]
+impl AccountCreator for HalfCreator {
+    async fn create(
+        &self,
+        _guard: &GuardConfig,
+        data: NewAccountData,
+    ) -> auth_for_rust_laravel::Result<Box<dyn AuthAccount>> {
+        laravel::model::create!(common::User {
+            email: data.email,
+            name: Some("Half".to_owned()),
+            password: None,
+        })
+        .await?;
+        Err(AuthenticationError::InvalidArgument(
+            "the profile row failed".to_owned(),
+        ))
+    }
+}
+
+fn half() -> Application {
+    common::configure_using(
+        auth_for_rust_laravel::AuthenticationServiceProvider::new()
+            .guard(common::users_guard().creator(HalfCreator))
+            .guard(common::clients_guard()),
+        &[],
+    )
+    .create()
+}
+
+#[laravel::test(app = half)]
+async fn a_failing_creator_rolls_its_insert_back(app: Application) {
+    let guard = authentication().await.unwrap().guard(Some("users")).unwrap();
+    let registered = guard
+        .register(&auth_for_rust_laravel::data::RegistrationData {
+            email: "half@example.com".to_owned(),
+            password: Some("a-long-enough-passphrase".to_owned()),
+            context: common::context(),
+            attributes: serde_json::Map::new(),
+        })
+        .await;
+    assert!(
+        matches!(registered, Err(AuthenticationError::InvalidArgument(_))),
+        "{registered:?}"
+    );
+    // PHP runs the creator inside one transaction: the half-written account is gone.
+    assert!(common::User::query().get().await.unwrap().is_empty());
+    let _ = app;
+}

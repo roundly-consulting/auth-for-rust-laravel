@@ -71,8 +71,27 @@ async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
         "let tokens = guard.refresh(&refresh_token, &context).await?;",
         "guard.logout_everywhere(&mut user).await?;",
         "AuthGuard::<User>::new(\"users\").jwt_audience(\"app-users\").configure(|settings| {",
+        "providers.add(RefreshTokensServiceProvider::new().owner::<User>());",
+        "providers.add(PasskeysServiceProvider::new().owner::<User>());",
+        "laravel authentication:check",
     ] {
         assert!(readme.contains(line), "README lost: {line}");
     }
     Ok(())
+}
+
+#[tokio::test]
+async fn outside_an_application_the_api_is_an_error_not_a_panic() {
+    let error = authentication().await.err().unwrap_or_else(|| panic!("resolved"));
+    assert!(
+        error.to_string().contains("needs a running Laravel Rust application"),
+        "{error}"
+    );
+    assert!(auth_for_rust_laravel::guard::registry().await.is_err());
+    let revoked = refresh_tokens_for_rust_laravel::AccessTokenRevoker::revoke(
+        &auth_for_rust_laravel::JwtAccessTokenRevoker,
+        "ref",
+    )
+    .await;
+    assert!(revoked.is_err());
 }

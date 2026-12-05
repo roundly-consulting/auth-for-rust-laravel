@@ -30,3 +30,15 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
   and `AuthenticationServiceProvider::mount` for mounting a guard's routes by hand.
 - The host jwt bridge: `account_from_claims` and `jwt_user!()` for jwt's `JwtUser`, so routes behind
   `JwtGuard<User>` refuse disabled accounts and revoked token versions.
+
+### Changed
+
+- `ModelRef`, `RefKey`, `async_trait` and `Helpers` are re-exported at the crate root, so hosts don't
+  add the toolkit or the enums crate for an actor, a service or an enum's labels.
+- `authentication()`, `guard::registry()` and `JwtAccessTokenRevoker` return an error, never a
+  panic, outside a running application (the toolkit's `app::resolve` / `app::ensure_running`).
+- Registration runs the account creator in one transaction, as PHP does: a host creator whose later
+  write fails rolls the account row back.
+- Invitation and passkey route ids, token subjects and owner keys are read only in their canonical
+  form (`reference::parse_int_key`): `"05"`, `"+5"` and `" 5"` name nothing.
+- CI runs the doctests (`cargo test --doc`), which `llvm-cov` skips.

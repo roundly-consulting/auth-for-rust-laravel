@@ -144,6 +144,7 @@ pub struct JwtAccessTokenRevoker;
 #[async_trait]
 impl AccessTokenRevoker for JwtAccessTokenRevoker {
     async fn revoke(&self, access_reference: &str) -> laravel::Result<()> {
+        package_toolkit_for_rust_laravel::app::ensure_running("JwtAccessTokenRevoker")?;
         let config = laravel::config().get::<JwtConfig>().cloned();
         let ttl = config.as_ref().map_or(900, |config| i64::from(config.ttl));
         let leeway = config.as_ref().map_or(10, |config| i64::from(config.leeway));

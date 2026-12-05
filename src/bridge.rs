@@ -20,7 +20,10 @@ use crate::account::{Account, AuthAccount, live_query};
 ///
 /// A database failure (the guard answers it as a server error, never as "unauthenticated").
 pub async fn account_from_claims<A: Account>(claims: &Claims) -> laravel::Result<Option<A>> {
-    let Some(key) = claims.get_str("sub").and_then(crate::support::canonical_key) else {
+    let Some(key) = claims
+        .get_str("sub")
+        .and_then(package_toolkit_for_rust_laravel::reference::parse_int_key)
+    else {
         return Ok(None);
     };
     let account = live_query::<A>().filter(A::META.key.eq(key)).first().await?;

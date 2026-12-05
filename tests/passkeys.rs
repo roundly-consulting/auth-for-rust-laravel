@@ -47,6 +47,14 @@ async fn a_passkey_is_renamed_and_removed(app: Application) {
     let mut device = common::authenticator();
     let stored = common::register_passkey(&app, &token, &mut device).await;
     let id = stored["passkey"]["id"].as_i64().unwrap();
+    // Only the canonical spelling names the passkey: "05" is not passkey 5.
+    for alias in [format!("0{id}"), format!("+{id}"), format!("%20{id}")] {
+        app.patch(format!("/users/auth/passkeys/{alias}"))
+            .token(&token)
+            .json(json!({ "name": "Alias" }))
+            .await
+            .assert_status(404);
+    }
     let renamed = app
         .patch(format!("/users/auth/passkeys/{id}"))
         .token(&token)

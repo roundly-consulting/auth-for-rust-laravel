@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use laravel::http::{Request, Response};
+use package_toolkit_for_rust_laravel::reference::parse_int_key;
 use passkeys_for_rust_laravel::{AuthenticationResponse, RegistrationResponse};
 use serde_json::{Map, Value, json};
 
@@ -530,10 +531,8 @@ pub(super) async fn invitations_store(name: &str, request: Request) -> Handled {
 }
 
 async fn route_invitation(guard: &GuardConfig, id: &str) -> Result<crate::models::Invitation> {
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
-        return Err(AuthenticationError::InvitationNotFound);
-    }
-    let id: i64 = id.parse().map_err(|_| AuthenticationError::InvitationNotFound)?;
+    // Only the canonical spelling: "05" and "+5" name no invitation.
+    let id = parse_int_key(id).ok_or(AuthenticationError::InvitationNotFound)?;
     crate::manager::GuardContext::new(Arc::new(guard.clone()))
         .invitations()
         .find(id)
@@ -1089,10 +1088,8 @@ pub(super) async fn passkeys_store(name: &str, request: Request) -> Handled {
 }
 
 fn passkey_id(id: &str) -> Result<i64> {
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
-        return Err(AuthenticationError::PasskeyNotFound);
-    }
-    id.parse().map_err(|_| AuthenticationError::PasskeyNotFound)
+    // Only the canonical spelling: "05" and "+5" name no passkey.
+    parse_int_key(id).ok_or(AuthenticationError::PasskeyNotFound)
 }
 
 pub(super) async fn passkeys_update(name: &str, id: String, request: Request) -> Handled {

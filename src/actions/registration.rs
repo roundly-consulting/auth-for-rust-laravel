@@ -106,7 +106,9 @@ impl RegisterAccount {
             email_verified: false,
             attributes,
         };
-        let created = guard.create_account(new).await;
+        // One transaction around the creator (PHP `RegisterAccount`): a host creator's later write
+        // that fails rolls the account row back with it.
+        let created = crate::internal::atomically(async || guard.create_account(new).await).await;
         let account = match created {
             Ok(account) => account,
             Err(error) if is_unique_violation(&error) => {

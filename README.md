@@ -38,28 +38,46 @@ cargo add refresh-tokens-for-rust-laravel
 cargo add two-factor-for-rust-laravel
 cargo add passkeys-for-rust-laravel
 cargo add qr-for-rust-laravel
-laravel jwt:generate-keys
-laravel authentication:install --guard=users   # prints the provider wiring
-laravel migrate
 ```
 
-Your application's own `laravel-rust` driver feature (`database-sqlite`, `database-postgres` or
-`database-mysql`) completes the build: the crate's `sqlite` / `postgres` / `mysql` features are for
-standalone builds, tests and docs.rs only. The sibling crates are the providers the wiring
-registers.
+The six companion crates are the providers your app registers next to this one. Your application's
+own `laravel-rust` driver feature (`database-sqlite`, `database-postgres` or `database-mysql`)
+completes the build: the crate's `sqlite` / `postgres` / `mysql` features are for standalone builds,
+tests and docs.rs only.
+
+Register the providers (see Usage), then create the signing keys, migrate and check the wiring:
+
+```bash
+laravel jwt:generate-keys
+laravel migrate
+laravel authentication:check
+```
 
 ## Usage
 
-Give the guard's model the account columns, then register a guard for it:
+Give the guard's model the account columns, then register the providers and a guard for it in
+`src/app.rs`:
 
 ```rust
 use auth_for_rust_laravel::{Account, AuthGuard, AuthenticationServiceProvider, authentication_columns};
+use crypto_for_rust_laravel::CryptoServiceProvider;
+use jwt_for_rust_laravel::JwtServiceProvider;
+use passkeys_for_rust_laravel::PasskeysServiceProvider;
+use qr_for_rust_laravel::QrServiceProvider;
+use refresh_tokens_for_rust_laravel::RefreshTokensServiceProvider;
+use two_factor_for_rust_laravel::TwoFactorServiceProvider;
 
 impl Account for User {
     authentication_columns!();
 }
 
 Application::configure().with_providers(|providers| {
+    providers.add(CryptoServiceProvider);
+    providers.add(JwtServiceProvider);
+    providers.add(RefreshTokensServiceProvider::new().owner::<User>());
+    providers.add(TwoFactorServiceProvider);
+    providers.add(PasskeysServiceProvider::new().owner::<User>());
+    providers.add(QrServiceProvider);
     providers.add(AuthenticationServiceProvider::new().guard(
         AuthGuard::<User>::new("users").jwt_audience("app-users").configure(|settings| {
             settings.routes.enabled = true;   // the JSON endpoints under /users/auth

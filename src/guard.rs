@@ -818,10 +818,9 @@ impl GuardRegistry {
 ///
 /// Outside an application, or before the provider booted.
 pub async fn registry() -> Result<Arc<GuardRegistry>> {
-    if laravel::context::Context::current().is_none() {
-        return Err(AuthenticationError::misconfigured("No application is running."));
-    }
-    Ok(laravel::resolve::<GuardRegistry>().await?.into())
+    Ok(package_toolkit_for_rust_laravel::app::resolve::<GuardRegistry>()
+        .await?
+        .into())
 }
 
 /// A guard of the running application.

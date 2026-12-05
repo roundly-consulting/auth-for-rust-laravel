@@ -69,6 +69,13 @@ async fn invitations_are_listed_resent_and_revoked(app: Application) {
         .await;
     resent.assert_status(200);
     assert_eq!(resent.json()["status"], "sent");
+    // Only the canonical spelling names the invitation: "05" is not invitation 5.
+    for alias in [format!("0{id}"), format!("+{id}"), format!("%20{id}")] {
+        app.post(format!("/users/auth/invitations/{alias}/resend"))
+            .token(&token)
+            .await
+            .assert_status(404);
+    }
     app.delete(format!("/users/auth/invitations/{id}"))
         .token(&token)
         .await

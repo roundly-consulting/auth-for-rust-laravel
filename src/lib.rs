@@ -43,16 +43,21 @@ pub use manager::{
 pub use provider::{AuthenticationServiceProvider, guard_problems, problems};
 pub use support::mail::{AuthenticationMail, MailAction, MailContent};
 
+// Hosts implement the service traits (`async_trait`), name actors and inviters (`ModelRef`) and call
+// the enums' `label()`/`to_options()` (`Helpers`) without adding the toolkit or the enums crate.
+pub use enums_for_rust_laravel::Helpers;
+pub use package_toolkit_for_rust_laravel::async_trait;
+pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+
 /// The API of the running application: `authentication().await?.guard(None)?.attempt(…)`.
 ///
 /// # Errors
 ///
-/// Outside an application, or before [`AuthenticationServiceProvider`] registered.
+/// [`NoApplication`](package_toolkit_for_rust_laravel::app::NoApplication) outside a running
+/// application (never a panic), or the container's error before [`AuthenticationServiceProvider`]
+/// registered.
 pub async fn authentication() -> Result<laravel::container::Inject<AuthenticationManager>> {
-    if laravel::context::Context::current().is_none() {
-        return Err(AuthenticationError::misconfigured("No application is running."));
-    }
-    Ok(laravel::resolve::<AuthenticationManager>().await?)
+    Ok(package_toolkit_for_rust_laravel::app::resolve::<AuthenticationManager>().await?)
 }
 
 /// The translation namespace: `authentication::messages.errors.invalid_credentials`.
