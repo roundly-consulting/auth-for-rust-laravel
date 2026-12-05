@@ -1,0 +1,10 @@
+# Test vectors, not credentials: the PHP twin's generated contract goldens (keyed digests of throttle
+# identifiers and one-time tokens under fixed test keys). Everything else is scanned with the default rules.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Contract goldens"
+paths = [
+  '''^tests/goldens/contract/[a-z0-9.-]+\.json$''',
+]

@@ -1,62 +1,78 @@
 //! The README's usage example, run as written.
 
-use std::sync::Arc;
+mod common;
 
+use auth_for_rust_laravel::data::{LoginResult, PasswordCredentials};
+use auth_for_rust_laravel::{AuthGuard, AuthenticationServiceProvider, authentication};
 use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
-};
-use package_toolkit_for_rust_laravel::locale;
 
-fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
+use common::User;
+
+fn readme_app() -> Application {
+    common::configure_using(
+        AuthenticationServiceProvider::new().guard(
+            AuthGuard::<User>::new("users")
+                .jwt_audience("app-users")
+                .configure(|settings| {
+                    settings.routes.enabled = true; // the JSON endpoints under /users/auth
+                }),
+        ),
+        &[],
+    )
+    .create()
 }
 
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
-        .create()
-}
-
-#[laravel::test(app = create)]
+#[laravel::test(app = readme_app)]
 async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    let mut user = common::user("ada@example.com").await;
+    let (email, password) = ("ada@example.com", "password");
+    let request = laravel::http::Request::from_http(
+        http::Request::builder()
+            .header("user-agent", "ReadmeBrowser/1.0")
+            .body(axum::body::Body::empty())
+            .map_err(|error| laravel::Error::msg(error.to_string()))?,
+    );
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    let guard = authentication().await?.guard(Some("users"))?;
+    let context = guard.context_from(&request);
+
+    let access = match guard
+        .attempt(&PasswordCredentials::new(email, password), &context)
+        .await?
+    {
+        LoginResult::Authenticated(tokens) => tokens,
+        LoginResult::ChallengeRequired(challenge) => panic!("unexpected challenge {}", challenge.token),
+    };
+    app.get("/users/auth/me")
+        .token(&access.access_token)
+        .await
+        .assert_status(200);
+
+    let refresh_token = access.refresh_token.clone();
+    let tokens = guard.refresh(&refresh_token, &context).await?;
+    app.get("/users/auth/me")
+        .token(&access.access_token)
+        .await
+        .assert_status(401);
+    app.get("/users/auth/me")
+        .token(&tokens.access_token)
+        .await
+        .assert_status(200);
+
+    guard.logout_everywhere(&mut user).await?;
+    app.get("/users/auth/me")
+        .token(&tokens.access_token)
+        .await
+        .assert_status(401);
+
+    let readme = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"))?;
+    for line in [
+        "match guard.attempt(&PasswordCredentials::new(email, password), &context).await? {",
+        "let tokens = guard.refresh(&refresh_token, &context).await?;",
+        "guard.logout_everywhere(&mut user).await?;",
+        "AuthGuard::<User>::new(\"users\").jwt_audience(\"app-users\").configure(|settings| {",
+    ] {
+        assert!(readme.contains(line), "README lost: {line}");
+    }
     Ok(())
-}
-
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
-    Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }

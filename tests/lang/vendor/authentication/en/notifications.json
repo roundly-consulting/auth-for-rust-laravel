@@ -1,0 +1,6 @@
+{
+    "invitation": {
+        "subject": "Join :company_name",
+        "intro": "[:company_name][:seats][:role][:list][:nothing][:missing][:long]"
+    }
+}

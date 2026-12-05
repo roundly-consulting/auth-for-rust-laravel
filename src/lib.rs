@@ -1,39 +1,106 @@
-//! Package Template for Laravel Rust.
-//!
-//! The public API comes in three layers that run the same code:
-//!
-//! - [`package_template()`]: the facade stand-in, resolving the [`PackageTemplateApi`] contract
-//!   from the container (a test can swap in [`PackageTemplateFake`]);
-//! - [`PackageTemplateManager`]: the contract's implementation, for dependency injection;
-//! - [`actions`]: the use cases themselves.
-//!
-//! Register [`PackageTemplateServiceProvider`] in your application:
-//!
-//! ```ignore
-//! Application::configure().with_providers(|providers| {
-//!     providers.add(package_template_for_rust_laravel::PackageTemplateServiceProvider);
-//! });
-//! ```
+//! Authentication for Laravel Rust: password, magic-link, email-code and passkey logins,
+//! challenges (two-factor, passkeys, enrolment), refresh-token sessions, registration,
+//! invitations, email verification and change, password reset and change, re-authentication,
+//! lockout, rate limits, login activity and en/sk notification mails, over a JSON API whose
+//! responses match the PHP twin `auth-for-laravel` byte for byte.
 
-use laravel::container::Inject;
-
+pub mod account;
 pub mod actions;
-mod config;
-mod contract;
-mod fake;
+mod commands;
+pub mod config;
+pub mod data;
+pub mod enums;
+mod error;
+pub mod events;
+pub mod guard;
+pub mod http;
+pub(crate) mod internal;
+mod listeners;
 mod manager;
+pub mod models;
 mod provider;
+mod scaffold;
+pub mod schema;
+pub mod services;
+pub(crate) mod support;
+#[cfg(feature = "testing")]
+pub mod testing;
 
-pub use config::PackageTemplateConfig;
-pub use contract::PackageTemplateApi;
-pub use fake::PackageTemplateFake;
-pub use manager::PackageTemplateManager;
-pub use provider::PackageTemplateServiceProvider;
+pub use account::{Account, AccountWrite, AuthAccount};
+pub use config::{AuthenticationConfig, GuardSettings};
+pub use error::{AuthenticationError, Result};
+pub use guard::{
+    AccountRepository, AuthGuard, AuthNotification, DefaultNotification, GuardConfig, GuardRegistry, ModelAccounts,
+};
+pub use internal::tokens::JwtAccessTokenRevoker;
+pub use manager::{
+    AuthenticationManager, ChallengesContext, EmailContext, GuardContext, InvitationsContext, PasskeysContext,
+    PasswordsContext, ReauthenticationContext, TwoFactorContext,
+};
+pub use provider::{AuthenticationServiceProvider, guard_problems, problems};
+pub use support::mail::{AuthenticationMail, MailAction, MailContent};
 
-/// The translation namespace: `package-template::messages.greeting`.
-pub const NAMESPACE: &str = "package-template";
+/// The API of the running application: `authentication().await?.guard(None)?.attempt(…)`.
+///
+/// # Errors
+///
+/// Outside an application, or before [`AuthenticationServiceProvider`] registered.
+pub async fn authentication() -> Result<laravel::container::Inject<AuthenticationManager>> {
+    if laravel::context::Context::current().is_none() {
+        return Err(AuthenticationError::misconfigured("No application is running."));
+    }
+    Ok(laravel::resolve::<AuthenticationManager>().await?)
+}
 
-/// The package's API, as registered in the container: the manager, or a fake in tests.
-pub async fn package_template() -> laravel::Result<Inject<dyn PackageTemplateApi>> {
-    laravel::resolve::<dyn PackageTemplateApi>().await
+/// The translation namespace: `authentication::messages.errors.invalid_credentials`.
+pub const NAMESPACE: &str = "authentication";
+
+#[doc(hidden)]
+pub mod __private {
+    pub use laravel::hash::PasswordHash;
+    pub use laravel::model::Column;
+    pub use laravel::time::Timestamp;
+}
+
+/// The keyed digests and keys the PHP contract goldens pin (not part of the API).
+#[doc(hidden)]
+pub mod __contract {
+    use crate::enums::ThrottleKind;
+    use crate::error::Result;
+
+    pub fn link(guard: &str, purpose: &str, token: &str) -> Result<String> {
+        crate::support::hasher::link(guard, purpose, token)
+    }
+
+    pub fn code(guard: &str, purpose: &str, email: &str, code: &str) -> Result<String> {
+        crate::support::hasher::code(guard, purpose, email, code)
+    }
+
+    pub fn fingerprint(guard: &str, parts: &[Option<&str>]) -> Result<String> {
+        crate::support::hasher::fingerprint(guard, parts)
+    }
+
+    pub fn identifier(guard: &str, identifier: &str) -> Result<String> {
+        crate::support::hasher::identifier(guard, identifier)
+    }
+
+    pub fn throttle_key(guard: &str, kind: ThrottleKind, identifier: Option<&str>, ip: Option<&str>) -> Result<String> {
+        crate::internal::throttle::key(guard, kind, identifier, ip)
+    }
+
+    pub fn account_exists_key(guard: &str, email: &str) -> Result<String> {
+        crate::internal::throttle::account_exists_key(guard, email)
+    }
+
+    pub fn mail(kind: crate::enums::NotificationType, data: &crate::data::NotificationData) -> crate::MailContent {
+        crate::support::mail::render(kind, data)
+    }
+
+    pub fn encode(value: &serde_json::Value) -> String {
+        crate::support::json::encode(value)
+    }
+
+    pub fn render_url(template: &str, frontend: Option<&str>, guard: &str, token: &str, email: Option<&str>) -> String {
+        crate::support::urls::render(template, frontend, guard, token, email)
+    }
 }
