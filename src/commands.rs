@@ -62,6 +62,18 @@ pub async fn check(
 
 fn check_warnings(guard: &GuardConfig) -> Vec<String> {
     let mut warnings = guard.settings().warnings(guard.name());
+    // The host's choice (two-factor documents it as "throttle it yourself"), but then the
+    // per-challenge cap is the only bound and a fresh login opens a new budget.
+    if guard.settings().two_factor.mode != TwoFactorMode::Off
+        && !laravel::config()
+            .section::<two_factor_for_rust_laravel::TwoFactorConfig>()
+            .attempts_enabled
+    {
+        warnings.push(format!(
+            "authentication.guards.{}: two-factor.attempts is null, so two-factor's per-account limiter is off and challenge.max_attempts (per challenge) is the only bound on second-factor codes; every new login opens a fresh budget. Keep the limiter on or throttle the challenge routes yourself.",
+            guard.name()
+        ));
+    }
     if guard.settings().notifications.delivery == NotificationDelivery::Queue
         && laravel::config().queue.default == "sync"
     {
@@ -167,41 +179,29 @@ pub async fn install(
     Ok(0)
 }
 
-/// The provider wiring of a guard (PHP `InstallCommand::authSnippet`).
+/// The provider wiring of a guard (PHP `InstallCommand::authSnippet`), for the host's
+/// `with_providers` closure. It compiles as printed (pinned by `tests/wiring.rs`).
 #[must_use]
 pub fn wiring_snippet(guard: &str, jwt_guard: &str, model: &str) -> String {
-    let audience: String = guard
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '_' {
-                c.to_ascii_uppercase()
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let mut snippet = String::new();
-    let _ = writeln!(
-        snippet,
-        "    .provider(JwtServiceProvider::new().guard(\"{jwt_guard}\", GuardOptions {{"
-    );
-    let _ = writeln!(
-        snippet,
-        "        audience: std::env::var(\"JWT_{audience}_AUDIENCE\").ok().or(Some(\"{guard}\".into())),"
-    );
-    let _ = writeln!(snippet, "        ..GuardOptions::default()");
-    let _ = writeln!(snippet, "    }}))");
-    let _ = writeln!(
-        snippet,
-        "    .provider(RefreshTokensServiceProvider::new().owner::<{model}>())"
-    );
-    let _ = writeln!(snippet, "    .provider(TwoFactorServiceProvider::new())");
-    let _ = writeln!(snippet, "    .provider(PasskeysServiceProvider::new())");
-    let _ = write!(
-        snippet,
-        "    .provider(AuthenticationServiceProvider::new().guard(AuthGuard::<{model}>::new(\"{guard}\")))"
-    );
-    snippet
+    let mut line = format!("AuthGuard::<{model}>::new(\"{guard}\")");
+    if jwt_guard != guard {
+        let _ = write!(
+            line,
+            ".configure(|settings| settings.jwt_guard = Some(\"{jwt_guard}\".to_owned()))"
+        );
+    }
+    let _ = write!(line, ".jwt_audience(\"{guard}\")");
+    [
+        "providers.add(crypto_for_rust_laravel::CryptoServiceProvider);".to_owned(),
+        "providers.add(jwt_for_rust_laravel::JwtServiceProvider);".to_owned(),
+        format!("providers.add(refresh_tokens_for_rust_laravel::RefreshTokensServiceProvider::new().owner::<{model}>());"),
+        "providers.add(two_factor_for_rust_laravel::TwoFactorServiceProvider);".to_owned(),
+        format!("providers.add(passkeys_for_rust_laravel::PasskeysServiceProvider::new().owner::<{model}>());"),
+        "providers.add(qr_for_rust_laravel::QrServiceProvider);".to_owned(),
+        format!("providers.add(auth_for_rust_laravel::AuthenticationServiceProvider::new().guard(auth_for_rust_laravel::{line}));"),
+    ]
+    .map(|line| format!("    {line}"))
+    .join("\n")
 }
 
 /// Delete expired challenges and one-time tokens, and old invitations and login activity.
@@ -340,9 +340,26 @@ pub async fn make_guard(
     }
     console.new_line();
     console.info("Add to AuthenticationServiceProvider (guards):");
-    console.line(format!("    .guard({})", scaffold.guard_line()));
-    console.info("And register the jwt guard and owners:");
-    console.line(wiring_snippet(&scaffold.name, &scaffold.name, &scaffold.class));
+    console.line(format!(
+        "    .guard({}.jwt_audience(\"{}\"))",
+        scaffold.guard_line(),
+        scaffold.name
+    ));
+    console.info("And add the model as an owner on the shared providers:");
+    console.line(format!(
+        "    RefreshTokensServiceProvider::new() /* … */ .owner::<{}>()",
+        scaffold.class
+    ));
+    if scaffold.passkeys {
+        console.line(format!(
+            "    PasskeysServiceProvider::new() /* … */ .owner::<{}>()",
+            scaffold.class
+        ));
+    }
+    console.line(format!(
+        "A first guard needs the whole wiring (`laravel authentication:install --guard={}`).",
+        scaffold.name
+    ));
     Ok(0)
 }
 

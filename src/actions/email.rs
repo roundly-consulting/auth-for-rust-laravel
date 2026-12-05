@@ -340,9 +340,13 @@ impl ConfirmEmailChange {
                 ..AccountWrite::default()
             })
             .await;
-        if written.is_err() {
+        match written {
             // The unique index caught a concurrent claim of the address.
-            return Err(AuthenticationError::InvalidOneTimeToken);
+            Err(error) if super::registration::is_unique_violation(&error) => {
+                return Err(AuthenticationError::InvalidOneTimeToken);
+            }
+            Err(error) => return Err(error),
+            Ok(()) => {}
         }
         ott::invalidate(guard.name(), account.as_ref(), &[]).await?;
         sessions::invalidate_account_tokens(

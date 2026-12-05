@@ -48,8 +48,10 @@ async fn install_prints_the_wiring(app: Application) {
     app.command("authentication:install --guard=users")
         .await
         .assert_successful()
-        .assert_output_contains("AuthenticationServiceProvider::new().guard(AuthGuard::<User>::new(\"users\"))")
-        .assert_output_contains("JWT_USERS_AUDIENCE");
+        .assert_output_contains(
+            "AuthenticationServiceProvider::new().guard(auth_for_rust_laravel::AuthGuard::<User>::new(\"users\")",
+        )
+        .assert_output_contains(".jwt_audience(\"users\")");
 }
 
 #[laravel::test(app = common::create)]
@@ -102,7 +104,9 @@ async fn guard_scaffolds_a_model_and_migration(app: Application) {
         .await
         .assert_successful()
         .assert_output_contains("Created src/models/admin.rs")
-        .assert_output_contains(".guard(AuthGuard::<Admin>::new(\"admins\"))");
+        .assert_output_contains(".guard(AuthGuard::<Admin>::new(\"admins\")")
+        .assert_output_contains(".jwt_audience(\"admins\"))")
+        .assert_output_contains("RefreshTokensServiceProvider::new() /* … */ .owner::<Admin>()");
     let model = std::fs::read_to_string(base.join("src/models/admin.rs")).unwrap();
     assert!(model.contains("#[model(table = \"admins\""), "{model}");
     assert!(model.contains("two_factor_columns!()"));

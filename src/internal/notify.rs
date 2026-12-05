@@ -45,6 +45,11 @@ pub(crate) async fn send_to(
         NotificationDelivery::Sync => {
             laravel::mail::to(email).send(mail).await?;
         }
+        // A queue worker has no response to wait for (PHP sends `after_response` mail sync inside
+        // `queue:work`): send inline, so a transport failure fails the job and it retries.
+        NotificationDelivery::AfterResponse if in_worker() => {
+            laravel::mail::to(email).send(mail).await?;
+        }
         NotificationDelivery::AfterResponse => laravel::mail::to(email).send_background(mail)?,
         NotificationDelivery::Queue => {
             let mut pending = laravel::mail::to(email).queue(mail);
@@ -58,4 +63,8 @@ pub(crate) async fn send_to(
         }
     }
     Ok(())
+}
+
+fn in_worker() -> bool {
+    laravel::foundation::host().is_some_and(|host| host.is_worker())
 }

@@ -9,8 +9,20 @@ use crate::data::CurrentToken;
 use crate::error::Result;
 use crate::guard::GuardConfig;
 
-/// The signed-in account and its token, `None` when the request carries no valid token.
+/// The signed-in account and its token, `None` when the request carries no valid token or the
+/// account is disabled (PHP `AccountUserProvider` never resolves a disabled account).
 pub(crate) async fn authenticate(
+    guard: &GuardConfig,
+    request: &Request,
+) -> Result<Option<(Box<dyn AuthAccount>, CurrentToken)>> {
+    Ok(authenticate_any(guard, request)
+        .await?
+        .filter(|(account, _)| !account.is_disabled()))
+}
+
+/// As [`authenticate`], disabled accounts included: `EnsureAccountIsActive` answers
+/// `account_disabled` for them.
+pub(crate) async fn authenticate_any(
     guard: &GuardConfig,
     request: &Request,
 ) -> Result<Option<(Box<dyn AuthAccount>, CurrentToken)>> {

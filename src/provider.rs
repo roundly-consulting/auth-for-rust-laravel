@@ -58,6 +58,34 @@ impl AuthenticationServiceProvider {
         self
     }
 
+    /// Mounts the routes of the guard named `guard` on `router` by hand (for a guard with
+    /// `routes.enabled` off, inside a group of the host's own):
+    ///
+    /// ```ignore
+    /// let auth = AuthenticationServiceProvider::new().guard(AuthGuard::<User>::new("users"));
+    /// providers.add(auth.clone());
+    /// // in a provider's `register`:
+    /// let config = app.config().clone();
+    /// app.routing().routes(move |router| {
+    ///     router.prefix("/api").group(|router| auth.mount(router, "users", &config).unwrap());
+    /// });
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`AuthenticationError::Misconfigured`] when no guard is named `guard`.
+    pub fn mount(
+        &self,
+        router: &mut laravel::routing::Router,
+        guard: &str,
+        config: &Config,
+    ) -> Result<(), AuthenticationError> {
+        let registry = self.registry(config.section::<AuthenticationConfig>());
+        let guard = registry.get(guard)?;
+        crate::http::routes(router, &guard);
+        Ok(())
+    }
+
     fn registry(&self, config: &AuthenticationConfig) -> GuardRegistry {
         let defaults = config.guard_defaults();
         let guards = self.guards.iter().map(|guard| guard.build(defaults.clone())).collect();
@@ -111,6 +139,19 @@ pub async fn guard_problems(registry: &GuardRegistry, guard: &GuardConfig) -> Ve
         }
     };
     for other in registry.all().iter().filter(|other| other.name() != guard.name()) {
+        // PHP `AuthenticationManager::markRoutesRegistered`: the router would keep one route per
+        // URL, so one guard's routes would serve the other's clients.
+        if guard.settings().routes.enabled
+            && other.settings().routes.enabled
+            && crate::http::prefix(guard) == crate::http::prefix(other)
+        {
+            problems.push(format!(
+                "Routes for the authentication guard [{}] use the prefix [{}], already taken by guard [{}]; give each guard its own routes.prefix.",
+                guard.name(),
+                crate::http::prefix(guard),
+                other.name()
+            ));
+        }
         if other.jwt_guard() == guard.jwt_guard() {
             problems.push(format!(
                 "{prefix}.jwt_guard must differ from guard [{}]'s.",
@@ -159,10 +200,13 @@ impl ServiceProvider for AuthenticationServiceProvider {
         if config.run_migrations {
             app.migrations().add(migrations());
         }
+        // One guard per prefix: a second one's routes stay unmounted, so the boot fails with the
+        // shared-prefix problem (see `guard_problems`) rather than the router's duplicate list.
+        let mut prefixes = std::collections::HashSet::new();
         let routed: Vec<Arc<GuardConfig>> = registry
             .all()
             .iter()
-            .filter(|guard| guard.settings().routes.enabled)
+            .filter(|guard| guard.settings().routes.enabled && prefixes.insert(crate::http::prefix(guard)))
             .cloned()
             .collect();
         if !routed.is_empty() {

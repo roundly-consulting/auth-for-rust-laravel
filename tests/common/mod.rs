@@ -123,6 +123,86 @@ macro_rules! account_model {
 account_model!(User, "users", "user");
 account_model!(Client, "clients", "client");
 
+/// An account with remapped columns (`password_digest`, `verified_at`), no timestamps, typed host
+/// columns and a `user` login identifier.
+#[model(table = "members", morph = "member")]
+pub struct Member {
+    pub id: i64,
+    #[default]
+    pub user: String,
+    #[default]
+    pub email: String,
+    pub verified_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub password_digest: Option<PasswordHash>,
+    pub age: Option<i64>,
+    #[default]
+    pub newsletter: bool,
+    #[default]
+    pub token_version: i64,
+    pub locale: Option<String>,
+    pub timezone: Option<String>,
+    pub password_changed_at: Option<Timestamp>,
+    pub last_login_at: Option<Timestamp>,
+    pub disabled_at: Option<Timestamp>,
+    pub disabled_reason: Option<String>,
+    pub locked_until: Option<Timestamp>,
+    #[default]
+    pub failed_login_count: i64,
+}
+
+impl Authenticatable for Member {
+    type Id = i64;
+
+    fn auth_id(&self) -> i64 {
+        self.id
+    }
+
+    fn auth_password(&self) -> Option<&PasswordHash> {
+        self.password_digest.as_ref()
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
+}
+
+impl HasRefreshTokens for Member {}
+
+impl Account for Member {
+    const EMAIL: laravel::model::Column<Self, String> = Self::email;
+    const PASSWORD: laravel::model::Column<Self, Option<PasswordHash>> = Self::password_digest;
+    const EMAIL_VERIFIED_AT: laravel::model::Column<Self, Option<Timestamp>> = Self::verified_at;
+    const TOKEN_VERSION: laravel::model::Column<Self, i64> = Self::token_version;
+    const LOCALE: laravel::model::Column<Self, Option<String>> = Self::locale;
+    const TIMEZONE: laravel::model::Column<Self, Option<String>> = Self::timezone;
+    const PASSWORD_CHANGED_AT: laravel::model::Column<Self, Option<Timestamp>> = Self::password_changed_at;
+    const LAST_LOGIN_AT: laravel::model::Column<Self, Option<Timestamp>> = Self::last_login_at;
+    const DISABLED_AT: laravel::model::Column<Self, Option<Timestamp>> = Self::disabled_at;
+    const DISABLED_REASON: laravel::model::Column<Self, Option<String>> = Self::disabled_reason;
+    const LOCKED_UNTIL: laravel::model::Column<Self, Option<Timestamp>> = Self::locked_until;
+    const FAILED_LOGIN_COUNT: laravel::model::Column<Self, i64> = Self::failed_login_count;
+}
+
+/// The `members` guard: password login by email or `user` (case-insensitive), open registration,
+/// no second factors.
+pub fn members_guard() -> AuthGuard<Member> {
+    AuthGuard::<Member>::new("members")
+        .jwt_audience("app-members")
+        .configure(|settings| {
+            settings.identifier.columns = vec!["email".to_owned(), "user".to_owned()];
+            settings.identifier.case_insensitive_lookup = true;
+            settings.registration.mode = auth_for_rust_laravel::enums::RegistrationMode::Open;
+            settings.two_factor.mode = auth_for_rust_laravel::enums::TwoFactorMode::Off;
+            settings.passkeys.mode = auth_for_rust_laravel::enums::PasskeyMode::Off;
+            settings.passkeys.second_factor = auth_for_rust_laravel::enums::PasskeySecondFactor::Off;
+            settings.login.passkey = false;
+            settings.notifications.delivery = auth_for_rust_laravel::enums::NotificationDelivery::Sync;
+            settings.notifications.frontend_url = Some("https://members.app.test".to_owned());
+            settings.routes.enabled = true;
+        })
+}
+
 /// A model that is no account, acting on one.
 #[model(table = "operators", morph = "operator")]
 pub struct Operator {
@@ -233,7 +313,12 @@ pub fn configure_without_refresh(
         .with_providers(move |providers| {
             providers.add(crypto_for_rust_laravel::CryptoServiceProvider);
             providers.add(jwt_for_rust_laravel::JwtServiceProvider);
-            providers.add(RefreshTokensServiceProvider::new().owner::<User>().owner::<Client>());
+            providers.add(
+                RefreshTokensServiceProvider::new()
+                    .owner::<User>()
+                    .owner::<Client>()
+                    .owner::<Member>(),
+            );
             providers.add(TwoFactorServiceProvider);
             providers.add(PasskeysServiceProvider::new().owner::<User>().owner::<Client>());
             providers.add(qr_for_rust_laravel::QrServiceProvider);
@@ -241,6 +326,33 @@ pub fn configure_without_refresh(
         })
         .with_envs(envs(extra))
         .with_migrations(fixture_migrations())
+}
+
+/// As [`configure_using`] with the PHP twin's guards, `first` registering providers ahead of the
+/// package's (a host's `JwtGuardServiceProvider`).
+pub fn configure_with_first(
+    first: impl Fn(&mut laravel::foundation::Providers) + Send + Sync + 'static,
+) -> ApplicationBuilder {
+    Application::configure()
+        .for_testing(DIR)
+        .with_providers(move |providers| {
+            first(providers);
+            providers.add(crypto_for_rust_laravel::CryptoServiceProvider);
+            providers.add(jwt_for_rust_laravel::JwtServiceProvider);
+            providers.add(
+                RefreshTokensServiceProvider::new()
+                    .owner::<User>()
+                    .owner::<Client>()
+                    .owner::<Member>(),
+            );
+            providers.add(TwoFactorServiceProvider);
+            providers.add(PasskeysServiceProvider::new().owner::<User>().owner::<Client>());
+            providers.add(qr_for_rust_laravel::QrServiceProvider);
+            providers.add(provider());
+        })
+        .with_envs(envs(&[]))
+        .with_migrations(fixture_migrations())
+        .refresh_database()
 }
 
 /// The PHP twin's guards.

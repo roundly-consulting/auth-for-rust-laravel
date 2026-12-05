@@ -51,7 +51,7 @@ impl Middleware for EnsureAccountIsActive {
             Ok(config) => config,
             Err(error) => return refuse(error),
         };
-        match crate::internal::bearer::authenticate(&config, &request).await {
+        match crate::internal::bearer::authenticate_any(&config, &request).await {
             Ok(Some((account, _))) if account.is_disabled() => refuse(AuthenticationError::AccountDisabled),
             Ok(_) => Ok(next.run(request).await),
             Err(error) => refuse(error),

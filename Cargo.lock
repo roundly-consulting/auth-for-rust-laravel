@@ -191,6 +191,7 @@ dependencies = [
  "icu_normalizer",
  "jwt-for-rust-laravel",
  "laravel-rust",
+ "laravel-rust-core",
  "package-toolkit-for-rust-laravel",
  "passkeys-for-rust-laravel",
  "qr-for-rust-laravel",

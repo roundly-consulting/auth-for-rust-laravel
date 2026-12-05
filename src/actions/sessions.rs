@@ -196,13 +196,16 @@ impl RefreshTokenPair {
             let revoker = laravel::resolve::<dyn refresh_tokens_for_rust_laravel::AccessTokenRevoker>().await?;
             revoker.revoke(&previous).await?;
         }
-        emit(TokensRefreshed {
-            guard: guard.name().to_owned(),
-            account: owner.reference(),
-            session_id: family.clone(),
-            jti: access.jti.clone(),
-        })
-        .await?;
+        // Rotated: a failing listener is reported, not answered (the old refresh token is spent).
+        crate::internal::settle(
+            emit(TokensRefreshed {
+                guard: guard.name().to_owned(),
+                account: owner.reference(),
+                session_id: family.clone(),
+                jti: access.jti.clone(),
+            })
+            .await,
+        );
         Ok(TokenPair {
             access_token: access.token,
             access_expires_at: access.expires_at,

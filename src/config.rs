@@ -736,6 +736,20 @@ impl Default for GuardSettings {
 }
 
 impl GuardSettings {
+    /// PHP `GuardPreset::hardened`: no account enumeration through registration, no sign-in
+    /// before the address is proven, a hard lock after repeated failures, and no way in for
+    /// whoever registered an address before its owner did. Change anything after it (a later
+    /// [`AuthGuard::configure`](crate::AuthGuard::configure) wins); these are the defaults planned
+    /// for the next major release.
+    pub fn harden(&mut self) -> &mut Self {
+        self.registration.uniform_response = true;
+        self.verification.mode = EmailVerificationMode::RequiredForLogin;
+        self.verification.verify_on_email_login = true;
+        self.verification.secure_on_email_login = true;
+        self.lockout.enabled = true;
+        self
+    }
+
     /// Whether a login method is switched on (the non-primary methods always are).
     #[must_use]
     pub fn login_method_enabled(&self, method: LoginMethod) -> bool {

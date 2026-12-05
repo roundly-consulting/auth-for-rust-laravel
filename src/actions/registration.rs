@@ -28,7 +28,7 @@ pub(crate) async fn validate_registration(
     }
     let password_errors = match password {
         Some(password) => policy::password_errors(guard, password, Some(email)).await?,
-        None if guard.settings().registration.require_password => {
+        None if guard.settings().registration_requires_password() => {
             policy::password_errors(guard, "", Some(email)).await?
         }
         None => Vec::new(),
@@ -115,30 +115,37 @@ impl RegisterAccount {
             }
             Err(error) => return Err(error),
         };
-        emit(AccountRegistered {
-            guard: guard.name().to_owned(),
-            account: account.reference(),
-            via: LoginMethod::Registration,
-        })
-        .await?;
-        activity::record(
-            guard,
-            LoginActivityData::new(
-                guard.name(),
-                ActivityType::Registration,
-                ActivityOutcome::Succeeded,
-                &data.context,
-            )
-            .method(LoginMethod::Registration.as_str())
-            .account(Some(account.as_ref()))
-            .identifier(Some(&email)),
-        )
-        .await?;
-        if settings.verification.mode != EmailVerificationMode::Off {
-            super::email::SendEmailVerification
-                .execute(guard, account.as_ref(), Some(&data.context))
+        // Committed: a failing listener, mail or activity row is reported, not answered.
+        crate::internal::settle(
+            async {
+                emit(AccountRegistered {
+                    guard: guard.name().to_owned(),
+                    account: account.reference(),
+                    via: LoginMethod::Registration,
+                })
                 .await?;
-        }
+                activity::record(
+                    guard,
+                    LoginActivityData::new(
+                        guard.name(),
+                        ActivityType::Registration,
+                        ActivityOutcome::Succeeded,
+                        &data.context,
+                    )
+                    .method(LoginMethod::Registration.as_str())
+                    .account(Some(account.as_ref()))
+                    .identifier(Some(&email)),
+                )
+                .await?;
+                if settings.verification.mode != EmailVerificationMode::Off {
+                    super::email::SendEmailVerification
+                        .execute(guard, account.as_ref(), Some(&data.context))
+                        .await?;
+                }
+                Ok(())
+            }
+            .await,
+        );
         if enumeration_safe(guard) {
             return Ok(RegistrationResult {
                 status: safe_status(guard),

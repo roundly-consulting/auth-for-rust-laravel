@@ -6,6 +6,7 @@
 
 pub mod account;
 pub mod actions;
+mod bridge;
 mod commands;
 pub mod config;
 pub mod data;
@@ -27,10 +28,12 @@ pub(crate) mod support;
 pub mod testing;
 
 pub use account::{Account, AccountWrite, AuthAccount};
+pub use bridge::account_from_claims;
 pub use config::{AuthenticationConfig, GuardSettings};
 pub use error::{AuthenticationError, Result};
 pub use guard::{
     AccountRepository, AuthGuard, AuthNotification, DefaultNotification, GuardConfig, GuardRegistry, ModelAccounts,
+    NewAccountRow, RouteHook,
 };
 pub use internal::tokens::JwtAccessTokenRevoker;
 pub use manager::{
@@ -57,6 +60,9 @@ pub const NAMESPACE: &str = "authentication";
 
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::commands::wiring_snippet;
+    pub use jwt_for_rust_laravel::{Claims, TokenVersion};
+    pub use laravel::Error as LaravelError;
     pub use laravel::hash::PasswordHash;
     pub use laravel::model::Column;
     pub use laravel::time::Timestamp;

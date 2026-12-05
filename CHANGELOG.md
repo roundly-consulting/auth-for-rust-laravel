@@ -25,3 +25,8 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
 - `authentication:check`, `:install`, `:guard`, `:prune` and `:logout-everywhere` commands.
 - The `testing` feature: `acting_as` with real tokens, `assert_login_activity` and
   `assert_tokens_invalidated`.
+- `AuthGuard::hardened()` (PHP `GuardPreset::hardened`), the `route_middleware` and
+  `authenticated_middleware` route hooks (PHP `routes.middleware` / `routes.authenticated_middleware`),
+  and `AuthenticationServiceProvider::mount` for mounting a guard's routes by hand.
+- The host jwt bridge: `account_from_claims` and `jwt_user!()` for jwt's `JwtUser`, so routes behind
+  `JwtGuard<User>` refuse disabled accounts and revoked token versions.

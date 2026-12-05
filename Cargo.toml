@@ -55,6 +55,8 @@ testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-larave
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 http = "1"
 axum = { version = "0.8", default-features = false }
+# Only to mark a test process as a queue worker (`task::ticks::start` is hidden in the facade).
+laravel-core = { package = "laravel-rust-core", version = "0.2", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

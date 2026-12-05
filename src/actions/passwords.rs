@@ -94,13 +94,20 @@ impl SetPassword {
         policy::ensure_password(guard, password, account.email().as_deref()).await?;
         write_password(account, password).await?;
         sessions::invalidate_account_tokens(guard, account, reason, None, &SessionContext::default(), None).await?;
-        emit(PasswordChanged {
-            guard: guard.name().to_owned(),
-            account: account.reference(),
-            actor,
-        })
-        .await?;
-        notify::send(guard, NotificationType::PasswordChanged, account, data).await
+        // Committed: a failing listener, mail or activity row is reported, not answered.
+        crate::internal::settle(
+            async {
+                emit(PasswordChanged {
+                    guard: guard.name().to_owned(),
+                    account: account.reference(),
+                    actor,
+                })
+                .await?;
+                notify::send(guard, NotificationType::PasswordChanged, account, data).await
+            }
+            .await,
+        );
+        Ok(())
     }
 }
 
@@ -171,19 +178,26 @@ impl ChangePassword {
         )
         .await?
         .tokens;
-        emit(PasswordChanged {
-            guard: guard.name().to_owned(),
-            account: account.reference(),
-            actor: None,
-        })
-        .await?;
-        notify::send(
-            guard,
-            NotificationType::PasswordChanged,
-            account,
-            NotificationData::new(guard.name()),
-        )
-        .await?;
+        // Committed: a failing listener, mail or activity row is reported, not answered.
+        crate::internal::settle(
+            async {
+                emit(PasswordChanged {
+                    guard: guard.name().to_owned(),
+                    account: account.reference(),
+                    actor: None,
+                })
+                .await?;
+                notify::send(
+                    guard,
+                    NotificationType::PasswordChanged,
+                    account,
+                    NotificationData::new(guard.name()),
+                )
+                .await?;
+                Ok(())
+            }
+            .await,
+        );
         Ok(tokens)
     }
 }
@@ -354,29 +368,36 @@ impl ResetPassword {
             None,
         )
         .await?;
-        emit(PasswordReset {
-            guard: guard.name().to_owned(),
-            account: account.reference(),
-        })
-        .await?;
-        notify::send(
-            guard,
-            NotificationType::PasswordChanged,
-            account.as_ref(),
-            NotificationData::new(guard.name()),
-        )
-        .await?;
-        activity::record(
-            guard,
-            LoginActivityData::new(
-                guard.name(),
-                ActivityType::PasswordReset,
-                ActivityOutcome::Succeeded,
-                &data.context,
-            )
-            .account(Some(account.as_ref())),
-        )
-        .await?;
+        // Committed: a failing listener, mail or activity row is reported, not answered.
+        crate::internal::settle(
+            async {
+                emit(PasswordReset {
+                    guard: guard.name().to_owned(),
+                    account: account.reference(),
+                })
+                .await?;
+                notify::send(
+                    guard,
+                    NotificationType::PasswordChanged,
+                    account.as_ref(),
+                    NotificationData::new(guard.name()),
+                )
+                .await?;
+                activity::record(
+                    guard,
+                    LoginActivityData::new(
+                        guard.name(),
+                        ActivityType::PasswordReset,
+                        ActivityOutcome::Succeeded,
+                        &data.context,
+                    )
+                    .account(Some(account.as_ref())),
+                )
+                .await?;
+                Ok(())
+            }
+            .await,
+        );
         if !guard.settings().passwords.reset.login_after {
             return Ok(None);
         }

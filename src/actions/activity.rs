@@ -97,7 +97,7 @@ fn retained(
     guard_column: &str,
     older: impl Fn(Timestamp) -> Condition,
 ) -> Condition {
-    let cutoff = |days: i64| crate::support::after(-days.max(0) * 86_400);
+    let cutoff = |days: i64| crate::support::after(-days.max(0).saturating_mul(86_400));
     if let Some(days) = days {
         return older(cutoff(days));
     }

@@ -12,8 +12,8 @@ use crate::NAMESPACE;
 use crate::data::NotificationData;
 use crate::enums::NotificationType;
 
-/// A notification's button.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// A notification's button. `Debug` leaves the link out: it carries a sign-in or reset token.
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct MailAction {
     /// The button text.
     pub text: String,
@@ -21,8 +21,9 @@ pub struct MailAction {
     pub url: String,
 }
 
-/// A notification's content, in `MailMessage`'s shape.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// A notification's content, in `MailMessage`'s shape. `Debug` prints the subject and line counts
+/// only: the lines may carry a one-time code.
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct MailContent {
     /// The subject.
     pub subject: String,
@@ -32,6 +33,28 @@ pub struct MailContent {
     pub action: Option<MailAction>,
     /// The lines after the button.
     pub outro: Vec<String>,
+}
+
+impl std::fmt::Debug for MailAction {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("MailAction")
+            .field("text", &self.text)
+            .field("url", &"[redacted]")
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for MailContent {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("MailContent")
+            .field("subject", &self.subject)
+            .field("intro", &format_args!("[{} lines]", self.intro.len()))
+            .field("action", &self.action)
+            .field("outro", &format_args!("[{} lines]", self.outro.len()))
+            .finish()
+    }
 }
 
 impl MailContent {

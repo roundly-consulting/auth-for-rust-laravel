@@ -31,12 +31,27 @@ pub(crate) fn is_timezone(zone: &str) -> bool {
 static DUMMY_HASH: LazyLock<std::sync::RwLock<Option<laravel::hash::PasswordHash>>> =
     LazyLock::new(|| std::sync::RwLock::new(None));
 
-/// Whether `password` matches `hash`, taking a full hash's time when there is no usable hash,
-/// so a missing account and a wrong password can't be told apart (PHP `DummyPasswordHash`).
+/// Whether `password` matches `hash`, taking at least a full-cost hash's time whether the account
+/// is missing, has no usable hash, or has a hash with fewer rounds (PHP `DummyPasswordHash`), so
+/// timing tells none of them apart.
 pub(crate) async fn check_login(password: &str, hash: Option<&laravel::hash::PasswordHash>) -> bool {
-    if let Some(hash) = hash.filter(|hash| hash.as_str().starts_with("$2")) {
+    let Some(hash) = hash.filter(|hash| {
+        ["$2y$", "$2b$", "$2a$"]
+            .iter()
+            .any(|tag| hash.as_str().starts_with(tag))
+    }) else {
+        full_cost(password).await;
+        return false;
+    };
+    if !laravel::hash::needs_rehash(hash) {
         return laravel::hash::check(password, hash).await;
     }
+    // Another cost or tag: its own check may be far cheaper than the configured one.
+    laravel::task::join!(laravel::hash::check(password, hash), full_cost(password)).0
+}
+
+/// A check against a dummy hash at the configured rounds.
+async fn full_cost(password: &str) {
     let cached = DUMMY_HASH
         .read()
         .ok()
@@ -46,10 +61,10 @@ pub(crate) async fn check_login(password: &str, hash: Option<&laravel::hash::Pas
         dummy
     } else {
         let Ok(token) = url_safe_token(40) else {
-            return false;
+            return;
         };
         let Ok(dummy) = laravel::hash::make(&token).await else {
-            return false;
+            return;
         };
         if let Ok(mut slot) = DUMMY_HASH.write() {
             *slot = Some(dummy.clone());
@@ -57,7 +72,6 @@ pub(crate) async fn check_login(password: &str, hash: Option<&laravel::hash::Pas
         dummy
     };
     laravel::hash::check(password, &dummy).await;
-    false
 }
 
 /// Whether two secrets are equal, in constant time.
@@ -80,18 +94,25 @@ pub(crate) fn now() -> laravel::time::Timestamp {
     laravel::now().timestamp()
 }
 
-/// `at` plus `seconds`.
+/// The earliest and latest instants every supported database stores (0001-01-01, 9999-12-31).
+const EARLIEST_SECOND: i64 = -62_135_596_800;
+const LATEST_SECOND: i64 = 253_402_300_799;
+
+/// Now plus `seconds`, clamped to what every database stores (a huge past cutoff never wraps round
+/// to now, and never overflows PostgreSQL's range).
 pub(crate) fn after(seconds: i64) -> laravel::time::Timestamp {
-    now()
-        .checked_add(laravel::time::SignedDuration::from_secs(seconds))
-        .unwrap_or_else(|_| now())
+    let now = now();
+    let at = now
+        .as_second()
+        .saturating_add(seconds)
+        .clamp(EARLIEST_SECOND, LATEST_SECOND);
+    now.checked_add(laravel::time::SignedDuration::from_secs(at - now.as_second()))
+        .unwrap_or(now)
 }
 
-/// `at` minus `seconds`.
+/// Now minus `seconds`, saturating as [`after`] does.
 pub(crate) fn before(seconds: i64) -> laravel::time::Timestamp {
-    now()
-        .checked_sub(laravel::time::SignedDuration::from_secs(seconds))
-        .unwrap_or_else(|_| now())
+    after(seconds.saturating_neg())
 }
 
 /// Whole seconds from now until `at` (negative when past).

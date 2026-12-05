@@ -6,6 +6,7 @@ use passkeys_for_rust_laravel::{
 };
 use serde_json::Map;
 
+use crate::account::AuthAccount;
 use crate::data::{LoginActivityData, LoginResult, NotificationData, PasswordCredentials, SessionContext};
 use crate::enums::{
     ActivityOutcome, ActivityType, AuthMethodReference, LoginMethod, NotificationType, OneTimeTokenPurpose,
@@ -60,6 +61,7 @@ impl AttemptPasswordLogin {
         )
         .await?;
         let mut account = guard.find_for_login(&credentials.identifier).await?;
+        let account_bucket = take_account_bucket(guard, account.as_deref(), &kinds, credentials, context).await?;
         if let Some(found) = &account
             && found.is_locked()
         {
@@ -70,13 +72,15 @@ impl AttemptPasswordLogin {
         let hash = account.as_ref().and_then(|account| account.password_hash());
         let valid = crate::support::check_login(&credentials.password, hash.as_ref()).await;
         if let Some(found) = account.as_mut() {
-            found.refresh().await?;
+            // Re-read the lock alone (PHP `lockedMeanwhile`): the token version and the hash stay
+            // the ones checked, so a reset that commits while this hashes still revokes the session.
+            found.reload_lock().await?;
             if found.is_locked() {
                 fail(guard, account.as_deref(), context, credentials, ActivityOutcome::Locked).await?;
                 return Err(AuthenticationError::InvalidCredentials);
             }
         }
-        let Some(mut found) = account.filter(|_| valid) else {
+        let Some(found) = account.filter(|_| valid) else {
             if let Some(mut found) = guard.find_for_login(&credentials.identifier).await? {
                 lockout::record_failure(guard, found.as_mut()).await?;
                 fail(
@@ -92,7 +96,6 @@ impl AttemptPasswordLogin {
             }
             return Err(AuthenticationError::InvalidCredentials);
         };
-        found.refresh().await?;
         let result = login::complete_first_factor(
             guard,
             found,
@@ -112,6 +115,7 @@ impl AttemptPasswordLogin {
                     context.ip_address.as_deref(),
                 )
                 .await?;
+                release_account(guard, account_bucket.as_deref()).await?;
                 Err(error)
             }
             Err(error) => Err(error),
@@ -123,9 +127,51 @@ impl AttemptPasswordLogin {
                     context.ip_address.as_deref(),
                 )
                 .await?;
+                release_account(guard, account_bucket.as_deref()).await?;
                 Ok(result)
             }
         }
+    }
+}
+
+/// Takes an attempt of the found account's own bucket (every identifier that finds the account
+/// counts against one limit); over it, gives the identifier's attempts back and fails.
+async fn take_account_bucket(
+    guard: &GuardConfig,
+    account: Option<&dyn AuthAccount>,
+    kinds: &[ThrottleKind],
+    credentials: &PasswordCredentials,
+    context: &SessionContext,
+) -> Result<Option<String>> {
+    let Some(found) = account else {
+        return Ok(None);
+    };
+    let bucket = throttle::account_key(guard.name(), found)?;
+    if let Err(error) = throttle::attempt_account(
+        guard,
+        found,
+        Some(&credentials.identifier),
+        context,
+        Some(ActivityType::PasswordLogin),
+    )
+    .await
+    {
+        throttle::release(
+            guard,
+            kinds,
+            Some(&credentials.identifier),
+            context.ip_address.as_deref(),
+        )
+        .await?;
+        return Err(error);
+    }
+    Ok(Some(bucket))
+}
+
+async fn release_account(guard: &GuardConfig, bucket: Option<&str>) -> Result<()> {
+    match bucket {
+        Some(bucket) => throttle::release_account(guard, bucket).await,
+        None => Ok(()),
     }
 }
 

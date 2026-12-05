@@ -372,19 +372,37 @@ macro_rules! mount {
     }};
 }
 
-/// Mounts the guard's routes on `router` under its prefix (no middleware of yours).
+/// Mounts the guard's routes on `router` under its prefix, with the guard's
+/// [`route_middleware`](crate::AuthGuard::route_middleware) on all of them and its
+/// [`authenticated_middleware`](crate::AuthGuard::authenticated_middleware) on the signed-in ones.
+/// Hosts that mount by hand call [`AuthenticationServiceProvider::mount`](crate::AuthenticationServiceProvider::mount).
 pub fn routes(router: &mut Router, guard: &GuardConfig) {
-    let definitions = definitions(guard);
+    let (signed_in, public): (Vec<RouteDefinition>, Vec<RouteDefinition>) = definitions(guard)
+        .into_iter()
+        .partition(|definition| definition.authenticated);
     let name: Arc<str> = Arc::from(guard.name());
     let prefix = format!("/{}", prefix(guard));
-    router
-        .prefix(&prefix)
-        .middleware(middleware::PreventResponseCaching)
-        .group(|route| {
-            for definition in &definitions {
+    let outer = router.prefix(&prefix).middleware(middleware::PreventResponseCaching);
+    let outer = match &guard.route_middleware {
+        Some(hook) => hook(outer),
+        None => outer,
+    };
+    let authenticated = guard.authenticated_middleware.clone();
+    outer.group(|route| {
+        for definition in &public {
+            register(route, definition, &name);
+        }
+        let inner = route.prefix("");
+        let inner = match &authenticated {
+            Some(hook) => hook(inner),
+            None => inner,
+        };
+        inner.group(|route| {
+            for definition in &signed_in {
                 register(route, definition, &name);
             }
         });
+    });
 }
 
 fn register(route: &mut Router, definition: &RouteDefinition, guard: &Arc<str>) {

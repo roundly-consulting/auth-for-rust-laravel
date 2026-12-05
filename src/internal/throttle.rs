@@ -1,6 +1,7 @@
 //! Rate limits (PHP `Throttle` + `ThrottleKey`): fixed windows per guard, kind and
 //! identifier/IP, released again when a login goes through.
 
+use crate::account::AuthAccount;
 use crate::data::{LoginActivityData, SessionContext};
 use crate::enums::{ActivityOutcome, ActivityType, ThrottleKind};
 use crate::error::{AuthenticationError, Result};
@@ -33,6 +34,16 @@ pub(crate) fn account_exists_key(guard: &str, email: &str) -> Result<String> {
     ))
 }
 
+/// The per-account login bucket of a resolved account: every identifier that finds the account
+/// (another identifier column, an accent variant a case-insensitive collation matches) shares it.
+pub(crate) fn account_key(guard: &str, account: &dyn AuthAccount) -> Result<String> {
+    let id = hasher::identifier(guard, &format!("#{}:{}", account.morph(), account.key()))?;
+    Ok(format!(
+        "authentication:{guard}:{}:#{id}",
+        ThrottleKind::LoginAccount.as_str()
+    ))
+}
+
 /// Takes one attempt of each kind; over any limit, gives every taken attempt back and fails with
 /// [`AuthenticationError::TooManyAttempts`].
 pub(crate) async fn attempt(
@@ -42,9 +53,46 @@ pub(crate) async fn attempt(
     context: &SessionContext,
     record_as: Option<ActivityType>,
 ) -> Result<()> {
-    let mut taken: Vec<(String, i64)> = Vec::new();
+    let mut keyed = Vec::with_capacity(kinds.len());
     for kind in kinds {
-        let key = key(guard.name(), *kind, identifier, context.ip_address.as_deref())?;
+        keyed.push((
+            *kind,
+            key(guard.name(), *kind, identifier, context.ip_address.as_deref())?,
+        ));
+    }
+    attempt_keys(guard, &keyed, identifier, context, record_as).await
+}
+
+/// Takes one attempt of the account's login bucket (see [`account_key`]).
+pub(crate) async fn attempt_account(
+    guard: &GuardConfig,
+    account: &dyn AuthAccount,
+    identifier: Option<&str>,
+    context: &SessionContext,
+    record_as: Option<ActivityType>,
+) -> Result<()> {
+    let keyed = [(ThrottleKind::LoginAccount, account_key(guard.name(), account)?)];
+    attempt_keys(guard, &keyed, identifier, context, record_as).await
+}
+
+/// Gives one attempt of the account's login bucket back.
+pub(crate) async fn release_account(guard: &GuardConfig, key: &str) -> Result<()> {
+    if limiter::attempts(key).await? > 0 {
+        limiter::increment(key, guard.settings().throttle(ThrottleKind::LoginAccount).decay, -1).await?;
+    }
+    Ok(())
+}
+
+async fn attempt_keys(
+    guard: &GuardConfig,
+    keyed: &[(ThrottleKind, String)],
+    identifier: Option<&str>,
+    context: &SessionContext,
+    record_as: Option<ActivityType>,
+) -> Result<()> {
+    let mut taken: Vec<(String, i64)> = Vec::new();
+    for (kind, key) in keyed {
+        let key = key.clone();
         let limit = guard.settings().throttle(*kind);
         taken.push((key.clone(), limit.decay));
         if limiter::increment(&key, limit.decay, 1).await? <= limit.max {

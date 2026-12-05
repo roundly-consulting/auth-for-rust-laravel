@@ -10,7 +10,7 @@
 //! let signed_in = testing::acting_as(&user, None, &[AuthMethodReference::Pwd]).await?;
 //! app.get("/users/auth/me").token(signed_in.bearer()).await.assert_ok();
 //! authentication().await?.guard(None)?.logout_everywhere(&mut user).await?;
-//! signed_in.assert_tokens_invalidated(&user, InvalidationReason::LogoutEverywhere).await;
+//! signed_in.assert_tokens_invalidated(&user, InvalidationReason::Logout).await;
 //! ```
 
 use refresh_tokens_for_rust_laravel::refresh_tokens;

@@ -154,7 +154,8 @@ impl GuardContext {
         crate::http::context_from(&self.config, request, None, None)
     }
 
-    /// The signed-in account and its token, `None` without a valid bearer token.
+    /// The signed-in account and its token, `None` without a valid bearer token or for a disabled
+    /// account.
     ///
     /// # Errors
     ///

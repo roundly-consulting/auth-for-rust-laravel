@@ -1,6 +1,7 @@
 //! The shared login path (PHP `EnsureAccountCanLogin`, `CompleteFirstFactor`, `CompleteLogin`,
 //! `SecureClaimedAccount`).
 
+use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 use passkeys_for_rust_laravel::passkeys;
 use two_factor_for_rust_laravel::two_factor;
@@ -202,8 +203,11 @@ pub(crate) async fn complete_first_factor(
         }
     }
     ensure_can_login(guard, account.as_ref(), method, context, identifier.as_deref()).await?;
+    // A password over bcrypt's 72 bytes can't be hashed again (it was stored by another hasher or
+    // before the cap): keep its hash rather than refuse a correct login.
     if let Some(credentials) = credentials
         && settings.passwords.rehash_on_login
+        && credentials.password.len() <= laravel::hash::MAX_PASSWORD_BYTES
         && account
             .password_hash()
             .is_some_and(|hash| laravel::hash::needs_rehash(hash.as_str()))
@@ -363,6 +367,20 @@ pub(crate) async fn complete_login(guard: &GuardConfig, mut login: PendingLogin)
         Some(login.auth_time),
     )
     .await?;
+    // The session exists from here: a failing listener, mail or activity row is reported, not
+    // answered, so the client still gets the tokens it already holds a session for.
+    super::settle(announce_login(guard, &mut login, &tokens, now).await);
+    Ok(tokens)
+}
+
+/// The bookkeeping after a login's tokens exist: the last-login stamp, the activity row, the
+/// events and the new-device / unusual-sign-in mails.
+async fn announce_login(
+    guard: &GuardConfig,
+    login: &mut PendingLogin,
+    tokens: &TokenPair,
+    now: Timestamp,
+) -> Result<()> {
     login
         .account
         .write(AccountWrite {
@@ -448,7 +466,7 @@ pub(crate) async fn complete_login(guard: &GuardConfig, mut login: PendingLogin)
         )
         .await?;
     }
-    Ok(tokens)
+    Ok(())
 }
 
 /// An email login proved the address of an unverified account: take it over safely by
@@ -459,36 +477,51 @@ pub(crate) async fn secure_claimed_account(
     method: LoginMethod,
     context: &SessionContext,
 ) -> Result<bool> {
-    let won = account.claim_verification(laravel::now().timestamp()).await?;
-    if !won {
+    // One transaction (PHP `SecureClaimedAccount`): a failure part-way rolls the verification back
+    // too, so the account is never verified with a squatter's credential still on it.
+    let claimed = super::atomically(async || {
+        let won = account.claim_verification(laravel::now().timestamp()).await?;
+        if !won {
+            return Ok(None);
+        }
+        let password_removed = account.has_password();
+        if password_removed {
+            account.clear_password().await?;
+        }
+        let mut two_factor_removed = false;
+        if let Some(user) = account.two_factor() {
+            let state = user.two_factor_state();
+            if state.enabled() || state.pending() {
+                two_factor().await?.for_user(user).disable().await?;
+                two_factor_removed = true;
+            }
+        }
+        let mut passkeys_removed = 0_u64;
+        if guard.passkeys_enabled()
+            && let Some(user) = account.passkey_user()
+        {
+            let api = passkeys().await?;
+            for passkey in api.list(user).await? {
+                api.revoke(user, passkey.id).await?;
+                passkeys_removed += 1;
+            }
+        }
+        let revoked = super::sessions::invalidate_account_tokens(
+            guard,
+            account,
+            InvalidationReason::Security,
+            None,
+            context,
+            None,
+        )
+        .await?
+        .revoked;
+        Ok(Some((password_removed, two_factor_removed, passkeys_removed, revoked)))
+    })
+    .await?;
+    let Some((password_removed, two_factor_removed, passkeys_removed, revoked)) = claimed else {
         return Ok(false);
-    }
-    let password_removed = account.has_password();
-    if password_removed {
-        account.clear_password().await?;
-    }
-    let mut two_factor_removed = false;
-    if let Some(user) = account.two_factor() {
-        let state = user.two_factor_state();
-        if state.enabled() || state.pending() {
-            two_factor().await?.for_user(user).disable().await?;
-            two_factor_removed = true;
-        }
-    }
-    let mut passkeys_removed = 0_u64;
-    if guard.passkeys_enabled()
-        && let Some(user) = account.passkey_user()
-    {
-        let api = passkeys().await?;
-        for passkey in api.list(user).await? {
-            api.revoke(user, passkey.id).await?;
-            passkeys_removed += 1;
-        }
-    }
-    let revoked =
-        super::sessions::invalidate_account_tokens(guard, account, InvalidationReason::Security, None, context, None)
-            .await?
-            .revoked;
+    };
     emit(AccountClaimed {
         guard: guard.name().to_owned(),
         account: account.reference(),

@@ -31,11 +31,22 @@ endpoints. The twin of `auth-for-laravel`, sharing its tables, tokens and respon
 Requires Rust 1.99 and Laravel Rust 0.2.
 
 ```bash
-cargo add auth-for-rust-laravel --features postgres   # or mysql, sqlite
+cargo add auth-for-rust-laravel
+cargo add crypto-for-rust-laravel
+cargo add jwt-for-rust-laravel
+cargo add refresh-tokens-for-rust-laravel
+cargo add two-factor-for-rust-laravel
+cargo add passkeys-for-rust-laravel
+cargo add qr-for-rust-laravel
 laravel jwt:generate-keys
-laravel authentication:install --guard=users          # prints the provider wiring
+laravel authentication:install --guard=users   # prints the provider wiring
 laravel migrate
 ```
+
+Your application's own `laravel-rust` driver feature (`database-sqlite`, `database-postgres` or
+`database-mysql`) completes the build: the crate's `sqlite` / `postgres` / `mysql` features are for
+standalone builds, tests and docs.rs only. The sibling crates are the providers the wiring
+registers.
 
 ## Usage
 

@@ -202,6 +202,8 @@ pub trait AuthAccount: Send + Sync + 'static {
     async fn bump_token_version(&mut self) -> Result<i64>;
     /// Reloads the row; `false` when it is gone.
     async fn refresh(&mut self) -> Result<bool>;
+    /// Re-reads `locked_until` alone onto the model (every other column keeps the loaded value).
+    async fn reload_lock(&mut self) -> Result<()>;
     /// Locks the row for update (inside a transaction).
     async fn lock_row(&self) -> Result<()>;
     /// Adds a failed login while the count is under `threshold` and no lock is in force.
@@ -386,6 +388,13 @@ impl<A: Account> AuthAccount for A {
             }
             None => Ok(false),
         }
+    }
+
+    async fn reload_lock(&mut self) -> Result<()> {
+        let column = A::LOCKED_UNTIL;
+        let fresh: Option<Option<Timestamp>> = row_query(self).value(column).await?;
+        *column.__get_mut(self) = fresh.flatten();
+        Ok(())
     }
 
     async fn lock_row(&self) -> Result<()> {

@@ -36,6 +36,48 @@ pub(crate) async fn invalidate_account_tokens(
             tokens: None,
         });
     }
+    // One transaction (PHP `InvalidateAccountTokens`): a failed revoke rolls the version bump back
+    // with it, so the account never reads as "everything revoked" while sessions stay live.
+    let (result, issued_method) =
+        super::atomically(async || writes(guard, account, reason, scope, keep, context, except_challenge_id).await)
+            .await?;
+    // Committed: a failing listener is reported, not answered.
+    super::settle(
+        async {
+            if let (Some(issued), Some(method)) = (&result.tokens, issued_method) {
+                emit(TokensIssued {
+                    guard: guard.name().to_owned(),
+                    account: account.reference(),
+                    session_id: issued.session_id.clone(),
+                    jti: issued.access_token_id.clone(),
+                    method,
+                })
+                .await?;
+            }
+            emit(AccountTokensInvalidated {
+                guard: guard.name().to_owned(),
+                account: account.reference(),
+                reason,
+                scope: result.scope,
+                revoked: result.revoked,
+            })
+            .await?;
+            Ok(())
+        }
+        .await,
+    );
+    Ok(result)
+}
+
+async fn writes(
+    guard: &GuardConfig,
+    account: &mut dyn AuthAccount,
+    reason: InvalidationReason,
+    scope: InvalidationScope,
+    keep: Option<&CurrentToken>,
+    context: &SessionContext,
+    except_challenge_id: Option<i64>,
+) -> Result<(InvalidationResult, Option<LoginMethod>)> {
     let api = refresh_tokens().await?;
     let owner = account.reference();
     let kept = match (scope, keep.and_then(|keep| keep.session_id.as_deref())) {
@@ -63,6 +105,7 @@ pub(crate) async fn invalidate_account_tokens(
         jwt().await?.denylist().await?.deny(&keep.jti, keep.expires_at).await?;
     }
     let mut tokens = None;
+    let mut issued_method = None;
     if let Some(kept) = &kept {
         let meta = kept.meta.as_ref().map(|meta| &meta.0);
         let method = super::tokens::meta_value(meta, "method")
@@ -82,14 +125,7 @@ pub(crate) async fn invalidate_account_tokens(
             auth_time,
         )
         .await?;
-        emit(TokensIssued {
-            guard: guard.name().to_owned(),
-            account: account.reference(),
-            session_id: issued.session_id.clone(),
-            jti: issued.access_token_id.clone(),
-            method,
-        })
-        .await?;
+        issued_method = Some(method);
         tokens = Some(issued);
     }
     let applied = if kept.is_some() {
@@ -97,17 +133,12 @@ pub(crate) async fn invalidate_account_tokens(
     } else {
         InvalidationScope::All
     };
-    emit(AccountTokensInvalidated {
-        guard: guard.name().to_owned(),
-        account: account.reference(),
-        reason,
-        scope: applied,
-        revoked,
-    })
-    .await?;
-    Ok(InvalidationResult {
-        scope: applied,
-        revoked,
-        tokens,
-    })
+    Ok((
+        InvalidationResult {
+            scope: applied,
+            revoked,
+            tokens,
+        },
+        issued_method,
+    ))
 }

@@ -174,7 +174,10 @@ fn rows_of(guard: &str, account: &dyn AuthAccount) -> laravel::db::Builder<Login
 }
 
 pub(crate) fn by_id(id: i64) -> laravel::db::Builder<LoginChallenge> {
-    query::<LoginChallenge>().filter(LoginChallenge::id.eq(id))
+    // Trashed rows are gone (PHP's default soft-delete scope).
+    query::<LoginChallenge>()
+        .filter(LoginChallenge::live())
+        .filter(LoginChallenge::id.eq(id))
 }
 
 async fn supersede_older(guard: &str, account: &dyn AuthAccount, keep: i64) -> Result<()> {

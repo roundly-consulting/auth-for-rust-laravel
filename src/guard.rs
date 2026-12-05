@@ -14,6 +14,8 @@ use std::sync::Arc;
 
 use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, Values, col};
+use laravel::hash::PasswordHash;
+use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::async_trait;
 use serde_json::{Value, json};
 
@@ -49,8 +51,8 @@ pub trait AccountRepository: Send + Sync {
     /// The live account with key `key`.
     async fn find_by_key(&self, key: i64) -> Result<Option<Box<dyn AuthAccount>>>;
 
-    /// Inserts an account row and loads it.
-    async fn insert(&self, values: Values) -> Result<Box<dyn AuthAccount>>;
+    /// Inserts an account row (each value in the model's own column) and loads it.
+    async fn insert(&self, row: NewAccountRow) -> Result<Box<dyn AuthAccount>>;
 
     /// Locks the account row for the running transaction (`SELECT … FOR UPDATE`).
     async fn lock(&self, key: i64) -> Result<()>;
@@ -99,8 +101,18 @@ impl<A: Account> AccountRepository for ModelAccounts<A> {
             live_query::<A>()
         };
         let query = if case_insensitive {
-            // The column name is checked above: letters, digits and underscores only.
-            query.filter(db::Expr::from(db::raw!(AssertSqlSafe(format!("lower({column})")))).eq(value.to_lowercase()))
+            // The column name is checked above (letters, digits and underscores only) and quoted
+            // for the driver, as PHP's grammar wraps it: unquoted, `lower(user)` is PostgreSQL's
+            // current role, not the column.
+            let connection = match A::META.connection {
+                Some(name) => db::connection(name)?,
+                None => db::default_connection()?,
+            };
+            let quoted = match connection.driver() {
+                db::Driver::MySql | db::Driver::MariaDb => format!("`{column}`"),
+                db::Driver::Postgres | db::Driver::Sqlite => format!("\"{column}\""),
+            };
+            query.filter(db::Expr::from(db::raw!(AssertSqlSafe(format!("lower({quoted})")))).eq(value.to_lowercase()))
         } else {
             query.filter(col(column).eq(value.to_owned()))
         };
@@ -121,7 +133,24 @@ impl<A: Account> AccountRepository for ModelAccounts<A> {
             .map(|account| Box::new(account) as Box<dyn AuthAccount>))
     }
 
-    async fn insert(&self, values: Values) -> Result<Box<dyn AuthAccount>> {
+    async fn insert(&self, row: NewAccountRow) -> Result<Box<dyn AuthAccount>> {
+        // The model's column constants, not the default names: a host maps `PASSWORD` to
+        // `password_digest` (PHP `Columns::password()`), and may have no timestamps at all.
+        let mut values = row
+            .attributes
+            .set(row.email_column.as_str(), row.email)
+            .set(A::PASSWORD.name(), row.password.map(PasswordHash::into_string))
+            .set(A::PASSWORD_CHANGED_AT.name(), row.password_changed_at)
+            .set(A::EMAIL_VERIFIED_AT.name(), row.email_verified_at);
+        if let Some(locale) = row.locale {
+            values = values.set(A::LOCALE.name(), locale);
+        }
+        if let Some(timezone) = row.timezone {
+            values = values.set(A::TIMEZONE.name(), timezone);
+        }
+        for stamp in [A::META.created_at, A::META.updated_at].into_iter().flatten() {
+            values = values.set(stamp.name, row.now);
+        }
         let id = db::table(A::META.table)
             .insert_get_id(values, A::META.key.name())
             .await?;
@@ -206,7 +235,14 @@ pub struct GuardConfig {
     pub(crate) account_resource: Option<AccountResource>,
     pub(crate) manages_invitations: Option<ManagesInvitations>,
     pub(crate) jwt_options: Option<jwt_for_rust_laravel::GuardOptions>,
+    pub(crate) route_middleware: Option<RouteHook>,
+    pub(crate) authenticated_middleware: Option<RouteHook>,
 }
+
+/// Adds middleware (or any other group setting) to a guard's route group: PHP
+/// `routes.middleware` / `routes.authenticated_middleware`.
+pub type RouteHook =
+    Arc<dyn for<'a> Fn(laravel::routing::RouteGroup<'a>) -> laravel::routing::RouteGroup<'a> + Send + Sync>;
 
 impl fmt::Debug for GuardConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -415,42 +451,80 @@ impl GuardConfig {
             return creator.create(self, data).await;
         }
         let now = laravel::now().timestamp();
-        let mut values = Values::new();
+        let mut attributes = Values::new();
         for (name, value) in &data.attributes {
             if !crate::support::is_identifier(name) {
                 return Err(AuthenticationError::InvalidArgument(format!(
                     "The registration attribute [{name}] is not a plain column name."
                 )));
             }
-            values = values.set(name.as_str(), json_bind(value));
+            attributes = bind_json(attributes, name, value);
         }
         let password = match &data.password {
-            Some(password) => Some(laravel::hash::make(password).await?.as_str().to_owned()),
+            Some(password) => Some(laravel::hash::make(password).await?),
             None => None,
         };
-        let changed_at = password.as_ref().map(|_| now);
-        values = values
-            .set(self.settings.identifier.email_column.as_str(), data.email.clone())
-            .set("password", password)
-            .set("password_changed_at", changed_at)
-            .set("email_verified_at", if data.email_verified { Some(now) } else { None })
-            .set("created_at", now)
-            .set("updated_at", now);
-        if let Some(locale) = &data.locale {
-            values = values.set("locale", locale.clone());
-        }
-        if let Some(timezone) = data.timezone.as_ref().filter(|_| self.settings.locale.timezone) {
-            values = values.set("timezone", timezone.clone());
-        }
-        self.accounts.insert(values).await
+        let row = NewAccountRow {
+            email_column: self.settings.identifier.email_column.clone(),
+            email: data.email.clone(),
+            password_changed_at: password.as_ref().map(|_| now),
+            password,
+            email_verified_at: data.email_verified.then_some(now),
+            locale: data.locale.clone(),
+            timezone: data.timezone.clone().filter(|_| self.settings.locale.timezone),
+            attributes,
+            now,
+        };
+        self.accounts.insert(row).await
     }
 }
 
-fn json_bind(value: &Value) -> Option<String> {
+/// A new account row for [`AccountRepository::insert`]: the package's values, which the repository
+/// writes to the model's own columns, and the host's validated attributes.
+pub struct NewAccountRow {
+    /// The guard's email column (`identifier.email_column`).
+    pub email_column: String,
+    /// The normalized email.
+    pub email: String,
+    /// The password hash (`None`: passwordless).
+    pub password: Option<PasswordHash>,
+    /// When the password was set.
+    pub password_changed_at: Option<Timestamp>,
+    /// When the email was verified.
+    pub email_verified_at: Option<Timestamp>,
+    /// The locale.
+    pub locale: Option<String>,
+    /// The timezone.
+    pub timezone: Option<String>,
+    /// The host's validated attributes, bound by their JSON type.
+    pub attributes: Values,
+    /// The creation time (the model's timestamps, when it has them).
+    pub now: Timestamp,
+}
+
+impl fmt::Debug for NewAccountRow {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("NewAccountRow")
+            .field("email", &self.email)
+            .field("password", &self.password.as_ref().map(|_| "[redacted]"))
+            .finish_non_exhaustive()
+    }
+}
+
+/// Binds a host attribute by its JSON type: PostgreSQL refuses a text bind for an integer, boolean
+/// or JSON column, where PHP's untyped PDO binds pass.
+fn bind_json(values: Values, name: &str, value: &Value) -> Values {
     match value {
-        Value::Null => None,
-        Value::String(text) => Some(text.clone()),
-        other => Some(other.to_string()),
+        Value::Null => values.set(name, Option::<String>::None),
+        Value::Bool(flag) => values.set(name, *flag),
+        Value::Number(number) => match (number.as_i64(), number.as_f64()) {
+            (Some(integer), _) => values.set(name, integer),
+            (None, Some(float)) => values.set(name, float),
+            (None, None) => values.set(name, number.to_string()),
+        },
+        Value::String(text) => values.set(name, text.clone()),
+        Value::Array(_) | Value::Object(_) => values.set(name, value.clone()),
     }
 }
 
@@ -485,6 +559,8 @@ impl<A: Account> AuthGuard<A> {
                 account_resource: None,
                 manages_invitations: None,
                 jwt_options: None,
+                route_middleware: None,
+                authenticated_middleware: None,
             },
             configure: Vec::new(),
             _account: PhantomData,
@@ -602,6 +678,41 @@ impl<A> AuthGuard<A> {
             audience: Some(audience.into()),
             ..jwt_for_rust_laravel::GuardOptions::default()
         })
+    }
+
+    /// Applies PHP's `GuardPreset::hardened` (see [`GuardSettings::harden`]); a later
+    /// [`configure`](Self::configure) overrides any of it.
+    #[must_use]
+    pub fn hardened(self) -> Self {
+        self.configure(|settings| {
+            settings.harden();
+        })
+    }
+
+    /// Wraps every route of the guard (PHP `routes.middleware`), inside the package's own
+    /// cache-control middleware:
+    ///
+    /// ```ignore
+    /// AuthGuard::<User>::new("users").route_middleware(|group| group.middleware(TrustProxies));
+    /// ```
+    #[must_use]
+    pub fn route_middleware(
+        mut self,
+        hook: impl for<'a> Fn(laravel::routing::RouteGroup<'a>) -> laravel::routing::RouteGroup<'a> + Send + Sync + 'static,
+    ) -> Self {
+        self.config.route_middleware = Some(Arc::new(hook));
+        self
+    }
+
+    /// Wraps the guard's signed-in routes only (PHP `routes.authenticated_middleware`), inside
+    /// [`route_middleware`](Self::route_middleware). The package checks the bearer token itself.
+    #[must_use]
+    pub fn authenticated_middleware(
+        mut self,
+        hook: impl for<'a> Fn(laravel::routing::RouteGroup<'a>) -> laravel::routing::RouteGroup<'a> + Send + Sync + 'static,
+    ) -> Self {
+        self.config.authenticated_middleware = Some(Arc::new(hook));
+        self
     }
 
     /// The finished guard, settings resolved against `defaults`.

@@ -427,36 +427,43 @@ impl AcceptInvitation {
             (Err(error), None) => return Err(error.into()),
         };
         let invitation = reload(&invitation).await?;
-        emit(AccountRegistered {
-            guard: guard.name().to_owned(),
-            account: account.reference(),
-            via: LoginMethod::Invitation,
-        })
-        .await?;
-        emit(InvitationAccepted {
-            guard: guard.name().to_owned(),
-            invitation,
-            account: account.reference(),
-        })
-        .await?;
-        activity::record(
-            guard,
-            LoginActivityData::new(
-                guard.name(),
-                ActivityType::InvitationAccepted,
-                ActivityOutcome::Succeeded,
-                &data.context,
-            )
-            .method(LoginMethod::Invitation.as_str())
-            .account(Some(account.as_ref()))
-            .identifier(Some(&email)),
-        )
-        .await?;
-        if !verified && settings.verification.mode != EmailVerificationMode::Off {
-            super::email::SendEmailVerification
-                .execute(guard, account.as_ref(), Some(&data.context))
+        // Committed: a failing listener, mail or activity row is reported, not answered.
+        crate::internal::settle(
+            async {
+                emit(AccountRegistered {
+                    guard: guard.name().to_owned(),
+                    account: account.reference(),
+                    via: LoginMethod::Invitation,
+                })
                 .await?;
-        }
+                emit(InvitationAccepted {
+                    guard: guard.name().to_owned(),
+                    invitation,
+                    account: account.reference(),
+                })
+                .await?;
+                activity::record(
+                    guard,
+                    LoginActivityData::new(
+                        guard.name(),
+                        ActivityType::InvitationAccepted,
+                        ActivityOutcome::Succeeded,
+                        &data.context,
+                    )
+                    .method(LoginMethod::Invitation.as_str())
+                    .account(Some(account.as_ref()))
+                    .identifier(Some(&email)),
+                )
+                .await?;
+                if !verified && settings.verification.mode != EmailVerificationMode::Off {
+                    super::email::SendEmailVerification
+                        .execute(guard, account.as_ref(), Some(&data.context))
+                        .await?;
+                }
+                Ok(())
+            }
+            .await,
+        );
         if !verified && settings.verification.mode == EmailVerificationMode::RequiredForLogin {
             return Ok(RegistrationResult {
                 status: RegistrationStatus::VerificationRequired,

@@ -16,7 +16,10 @@ use crate::models::{Digest, OneTimeToken};
 use crate::support::{hasher, php_trim, same_secret};
 
 fn by_id(id: i64) -> laravel::db::Builder<OneTimeToken> {
-    query::<OneTimeToken>().filter(OneTimeToken::id.eq(id))
+    // Trashed rows are gone (PHP's default soft-delete scope).
+    query::<OneTimeToken>()
+        .filter(OneTimeToken::live())
+        .filter(OneTimeToken::id.eq(id))
 }
 
 /// Voids the account's usable secrets of these purposes (all, when empty).

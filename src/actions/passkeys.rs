@@ -175,29 +175,25 @@ impl RemovePasskey {
         guard.ensure_owns(account)?;
         let actor = reauth::other_actor(account, actor, current)?;
         let data = NotificationData::new(guard.name()).actor(actor.as_ref().map(ActorData::of));
-        let mut failure: Option<AuthenticationError> = None;
-        let removed = {
+        // A failing after-commit listener (a host's `PasskeyRevoked` handler) is reported: the
+        // passkey is gone, so the sessions it may have opened are still revoked below.
+        {
             let account: &dyn AuthAccount = account;
-            laravel::db::transaction(async |_| match remove(guard, account, passkey_id).await {
-                Ok(()) => Ok(()),
-                Err(error) => {
-                    failure = Some(error);
-                    Err(laravel::Error::msg("passkey removal rolled back"))
-                }
-            })
-            .await
-        };
-        if let Err(error) = removed {
-            return Err(failure.unwrap_or(AuthenticationError::Framework(error)));
+            crate::internal::atomically(async || remove(guard, account, passkey_id).await).await?;
         }
-        emit(PasskeyRemoved {
-            guard: guard.name().to_owned(),
-            account: account.reference(),
-            passkey_id,
-            actor,
-        })
-        .await?;
-        notify::send(guard, NotificationType::PasskeyRemoved, account, data).await?;
+        crate::internal::settle(
+            async {
+                emit(PasskeyRemoved {
+                    guard: guard.name().to_owned(),
+                    account: account.reference(),
+                    passkey_id,
+                    actor,
+                })
+                .await?;
+                notify::send(guard, NotificationType::PasskeyRemoved, account, data).await
+            }
+            .await,
+        );
         let context = context.cloned().unwrap_or_default();
         Ok(sessions::invalidate_account_tokens(
             guard,

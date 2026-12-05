@@ -88,6 +88,9 @@ pub trait BreachedPasswordChecker: Send + Sync {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NotPwnedPasswordChecker;
 
+/// The longest breach-check timeout honoured, in seconds (a larger setting waits this long).
+const MAX_TIMEOUT_SECONDS: i64 = 300;
+
 impl NotPwnedPasswordChecker {
     /// The range endpoint.
     pub const ENDPOINT: &'static str = "https://api.pwnedpasswords.com/range/";
@@ -102,9 +105,12 @@ impl BreachedPasswordChecker for NotPwnedPasswordChecker {
         let hash = hex::encode_upper(sha1::Sha1::digest(password.as_bytes()));
         let (prefix, suffix) = hash.split_at(5);
         let policy = &guard.settings().passwords.policy.uncompromised;
+        // An error status is a failed check, as PHP's `->throw()` makes it (a 429 or 5xx body
+        // would otherwise read as "not breached"). The timeout is clamped so no setting can panic.
         let response = laravel::http::client::get(format!("{}{prefix}", Self::ENDPOINT))
             .header("Add-Padding", "true")
-            .timeout(policy.timeout.max(1).seconds())
+            .timeout(policy.timeout.clamp(1, MAX_TIMEOUT_SECONDS).seconds())
+            .ensure_successful()
             .await;
         let body = match response {
             Ok(response) => response.text().into_owned(),
