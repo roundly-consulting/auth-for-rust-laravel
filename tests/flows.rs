@@ -1,5 +1,8 @@
 //! End-to-end flows over the routes, as the PHP twin's feature tests run them.
 
+// Integer account keys: the `uuid-keys` / `ulid-keys` builds run tests/string_keys.rs.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+
 mod common;
 
 use auth_for_rust_laravel::enums::NotificationType;

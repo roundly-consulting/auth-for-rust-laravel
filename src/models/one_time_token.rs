@@ -18,7 +18,7 @@ pub struct OneTimeToken {
     /// The account's morph name.
     pub account_type: String,
     /// The account's key.
-    pub account_id: i64,
+    pub account_id: crate::keys::AccountKey,
     /// The normalized address it was sent to.
     pub email: String,
     /// The digest of the link token.
@@ -88,7 +88,7 @@ impl OneTimeTokenFactory {
             guard: "users",
             purpose: OneTimeTokenPurpose::MagicLink,
             account_type: "user",
-            account_id: fake.number(1_i64..=100_000),
+            account_id: crate::keys::fake(fake),
             email: fake.email(),
             token_hash: Some(Digest::new(laravel::str::random(64))),
             attempts: 0_i64,

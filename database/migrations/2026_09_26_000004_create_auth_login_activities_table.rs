@@ -7,7 +7,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("auth_login_activities", |table| {
             table.id();
             table.string("guard").length(64);
-            table.nullable_morphs("account");
+            crate::keys::account_morphs(table, "account", true);
             table.string("type").length(32);
             table.string("outcome").length(32);
             table.string("method").length(32).nullable();

@@ -3,6 +3,9 @@
 //! `lets two concurrent accepts create exactly one account`), and no session outlives a password
 //! reset that raced its login (the PHP `lets no session outlive an invalidation that raced its login`).
 
+// Integer account keys: the `uuid-keys` / `ulid-keys` builds run tests/string_keys.rs.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+
 mod common;
 
 use std::sync::Arc;

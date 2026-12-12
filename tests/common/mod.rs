@@ -6,7 +6,9 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use auth_for_rust_laravel::{Account, AuthGuard, AuthenticationServiceProvider, authentication_columns};
+use auth_for_rust_laravel::{
+    Account, AccountKey, AuthGuard, AuthenticationServiceProvider, account_key_type, authentication_columns,
+};
 use laravel::auth::Authenticatable;
 use laravel::crypt::Encrypted;
 use laravel::foundation::ApplicationBuilder;
@@ -42,7 +44,7 @@ macro_rules! account_model {
     ($name:ident, $table:tt, $morph:tt) => {
         #[model(table = $table, morph = $morph)]
         pub struct $name {
-            pub id: i64,
+            pub id: AccountKey,
             pub name: Option<String>,
             #[default]
             pub email: String,
@@ -74,9 +76,9 @@ macro_rules! account_model {
         }
 
         impl Authenticatable for $name {
-            type Id = i64;
+            type Id = AccountKey;
 
-            fn auth_id(&self) -> i64 {
+            fn auth_id(&self) -> AccountKey {
                 self.id
             }
 
@@ -127,7 +129,7 @@ account_model!(Client, "clients", "client");
 /// columns and a `user` login identifier.
 #[model(table = "members", morph = "member")]
 pub struct Member {
-    pub id: i64,
+    pub id: AccountKey,
     #[default]
     pub user: String,
     #[default]
@@ -152,9 +154,9 @@ pub struct Member {
 }
 
 impl Authenticatable for Member {
-    type Id = i64;
+    type Id = AccountKey;
 
-    fn auth_id(&self) -> i64 {
+    fn auth_id(&self) -> AccountKey {
         self.id
     }
 
@@ -264,6 +266,32 @@ pub fn clients_guard() -> AuthGuard<Client> {
         })
 }
 
+/// The test database: a server database gets a name per account key type, because it keeps one
+/// migrated copy per name and the string-keyed schema differs.
+pub fn database_url() -> String {
+    let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite::memory:".to_owned());
+    if url.starts_with("sqlite") || account_key_type() == "bigint" {
+        return url;
+    }
+    let (base, query) = url
+        .split_once('?')
+        .map_or((url.as_str(), None), |(base, query)| (base, Some(query)));
+    let named = format!("{base}_ak_{}", account_key_type());
+    query.map_or(named.clone(), |query| format!("{named}?{query}"))
+}
+
+/// A new account key (PHP's `HasUuids`).
+#[cfg(feature = "uuid-keys")]
+pub fn new_key() -> AccountKey {
+    laravel::str::uuid7()
+}
+
+/// A new account key (PHP's `HasUlids`).
+#[cfg(feature = "ulid-keys")]
+pub fn new_key() -> AccountKey {
+    laravel::str::ulid()
+}
+
 /// The environment of the PHP twin's tests.
 pub fn envs(extra: &[(&str, &str)]) -> Vec<(String, String)> {
     let (private, public) = key_files();
@@ -272,10 +300,11 @@ pub fn envs(extra: &[(&str, &str)]) -> Vec<(String, String)> {
             "DB_CONNECTION".to_owned(),
             std::env::var("DB_CONNECTION").unwrap_or_else(|_| "sqlite".to_owned()),
         ),
-        (
-            "DATABASE_URL".to_owned(),
-            std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite::memory:".to_owned()),
-        ),
+        ("DATABASE_URL".to_owned(), database_url()),
+        // One account key type for the three crates that share the morph columns.
+        ("AUTHENTICATION_KEY_TYPE".to_owned(), account_key_type().to_owned()),
+        ("REFRESH_TOKENS_KEY_TYPE".to_owned(), account_key_type().to_owned()),
+        ("PASSKEYS_KEY_TYPE".to_owned(), account_key_type().to_owned()),
         ("APP_KEY".to_owned(), APP_KEY.to_owned()),
         ("APP_URL".to_owned(), "https://app.test".to_owned()),
         ("APP_NAME".to_owned(), "Laravel".to_owned()),

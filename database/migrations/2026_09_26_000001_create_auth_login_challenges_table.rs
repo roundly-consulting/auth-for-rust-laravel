@@ -7,7 +7,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("auth_login_challenges", |table| {
             table.id();
             table.string("guard").length(64);
-            table.morphs("account");
+            crate::keys::account_morphs(table, "account", false);
             table.char("token_hash").length(64).unique();
             table.string("method").length(32);
             table.jsonb("required_steps");

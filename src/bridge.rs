@@ -13,17 +13,15 @@ use jwt_for_rust_laravel::Claims;
 
 use crate::account::{Account, AuthAccount, live_query};
 
-/// The live, enabled account a verified token's `sub` names: a canonical non-negative integer key
-/// (`"05"` names nobody), soft-deleted and disabled accounts excluded.
+/// The live, enabled account a verified token's `sub` names: a key of this build's type in its
+/// canonical spelling (`"05"` names nobody, see [`AccountKey`](crate::AccountKey)), soft-deleted and
+/// disabled accounts excluded.
 ///
 /// # Errors
 ///
 /// A database failure (the guard answers it as a server error, never as "unauthenticated").
 pub async fn account_from_claims<A: Account>(claims: &Claims) -> laravel::Result<Option<A>> {
-    let Some(key) = claims
-        .get_str("sub")
-        .and_then(package_toolkit_for_rust_laravel::reference::parse_int_key)
-    else {
+    let Some(key) = claims.get_str("sub").and_then(crate::keys::parse_str) else {
         return Ok(None);
     };
     let account = live_query::<A>().filter(A::META.key.eq(key)).first().await?;

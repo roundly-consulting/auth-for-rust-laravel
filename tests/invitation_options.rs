@@ -1,6 +1,9 @@
 //! The 2.4.0 invitation options (the PHP `InvitationOptionsTest`): `reject_other_email`,
 //! `mail_payload_keys`, `distinct_errors` and `InvitationData::replace_pending`.
 
+// Integer account keys: the `uuid-keys` / `ulid-keys` builds run tests/string_keys.rs.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+
 mod common;
 
 use std::sync::Once;

@@ -28,6 +28,10 @@ pub struct AuthenticationConfig {
     /// the default store).
     #[env("AUTHENTICATION_REAUTH_STORE")]
     pub reauthentication_store: Option<String>,
+    /// The key type of every guard's account model (`AUTHENTICATION_KEY_TYPE`: `bigint`, `uuid` or
+    /// `ulid`); it must name the type the build stores, see [`AccountKey`](crate::AccountKey).
+    #[env("AUTHENTICATION_KEY_TYPE", default = "bigint")]
+    pub key_type: String,
     /// Whether the package runs its own migrations (`AUTHENTICATION_RUN_MIGRATIONS`).
     #[env("AUTHENTICATION_RUN_MIGRATIONS", default = true)]
     pub run_migrations: bool,

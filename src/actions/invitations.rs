@@ -76,6 +76,18 @@ impl CreateInvitation {
         if !errors.is_empty() {
             return Err(AuthenticationError::Validation { errors });
         }
+        // The inviter shares the account key type (PHP's `inviter` morph is typed by
+        // `authentication.key_type`): another type is refused, never stored without its key.
+        let inviter_id = match &data.invited_by {
+            Some(inviter) => Some(crate::keys::parse(&inviter.id).ok_or_else(|| {
+                AuthenticationError::InvalidArgument(format!(
+                    "Only {} inviter keys are supported, [{}] given.",
+                    crate::keys::described(),
+                    inviter.id
+                ))
+            })?),
+            None => None,
+        };
         let settings = guard.settings();
         if !settings.invitations.allow_existing_email && guard.email_taken(&email).await? {
             return Err(AuthenticationError::invalid(
@@ -109,7 +121,7 @@ impl CreateInvitation {
             guard: guard.name().to_owned(),
             email: email,
             inviter_type: data.invited_by.as_ref().map(|inviter| inviter.kind.clone()),
-            inviter_id: data.invited_by.as_ref().and_then(|inviter| inviter.id.as_int()),
+            inviter_id: inviter_id,
             payload: if data.payload.is_empty() {
                 None
             } else {

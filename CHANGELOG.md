@@ -30,6 +30,11 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
   and `AuthenticationServiceProvider::mount` for mounting a guard's routes by hand.
 - The host jwt bridge: `account_from_claims` and `jwt_user!()` for jwt's `JwtUser`, so routes behind
   `JwtGuard<User>` refuse disabled accounts and revoked token versions.
+- UUID and ULID account keys (`authentication.key_type`, `AUTHENTICATION_KEY_TYPE`): the `uuid-keys` /
+  `ulid-keys` features type every account key (`AccountKey`) and the `account_id` / `inviter_id`
+  columns, forward the same feature to refresh-tokens and passkeys (the morph columns are shared),
+  and make the `authentication:guard` scaffold key its model the same way; the boot stops when the
+  setting names another type. An inviter key of another type is refused with `InvalidArgument`.
 
 ### Changed
 

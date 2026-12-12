@@ -21,11 +21,11 @@ pub struct Invitation {
     /// The inviter's morph name.
     pub inviter_type: Option<String>,
     /// The inviter's key.
-    pub inviter_id: Option<i64>,
+    pub inviter_id: Option<crate::keys::AccountKey>,
     /// The account that accepted it: morph name.
     pub account_type: Option<String>,
     /// The account that accepted it: key.
-    pub account_id: Option<i64>,
+    pub account_id: Option<crate::keys::AccountKey>,
     /// The host payload.
     pub payload: Option<Json<Map<String, Value>>>,
     /// The mail locale.

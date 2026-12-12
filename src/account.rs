@@ -10,13 +10,14 @@ use laravel::hash::PasswordHash;
 use laravel::model::{Column, Model};
 use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::async_trait;
-use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 use passkeys_for_rust_laravel::PasskeyUser;
 use two_factor_for_rust_laravel::TwoFactorAccount;
 
 use crate::error::Result;
 
-/// An account model a guard signs in: an integer-keyed model with the account columns
+/// An account model a guard signs in: a model keyed by [`AccountKey`](crate::AccountKey) (an integer
+/// unless the `uuid-keys` / `ulid-keys` feature is on) with the account columns
 /// ([`schema::define_authentication_columns`](crate::schema::define_authentication_columns)).
 ///
 /// The column constants name the model's fields, so a host with other column names maps them here
@@ -30,7 +31,7 @@ use crate::error::Result;
 ///     authentication_columns!();
 /// }
 /// ```
-pub trait Account: Model<Key = i64> + Authenticatable + Clone + Send + Sync + 'static {
+pub trait Account: Model<Key = crate::keys::AccountKey> + Authenticatable + Clone + Send + Sync + 'static {
     /// The email address (the guard's `identifier.email_column`).
     const EMAIL: Column<Self, String>;
     /// The password hash (`password`); `None` for a passwordless account.
@@ -153,7 +154,7 @@ pub trait AuthAccount: Send + Sync + 'static {
     /// The morph name.
     fn morph(&self) -> &'static str;
     /// The key.
-    fn key(&self) -> i64;
+    fn key(&self) -> crate::keys::AccountKey;
     /// The non-empty email address.
     fn email(&self) -> Option<String>;
     /// The password hash.
@@ -235,14 +236,14 @@ fn non_empty(value: Option<&String>) -> Option<String> {
 #[async_trait]
 impl<A: Account> AuthAccount for A {
     fn reference(&self) -> ModelRef {
-        ModelRef::new(A::META.morph, RefKey::Int(*A::META.key.get(self)))
+        ModelRef::new(A::META.morph, crate::keys::to_ref(A::META.key.get(self)))
     }
 
     fn morph(&self) -> &'static str {
         A::META.morph
     }
 
-    fn key(&self) -> i64 {
+    fn key(&self) -> crate::keys::AccountKey {
         *A::META.key.get(self)
     }
 

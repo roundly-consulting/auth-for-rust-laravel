@@ -43,7 +43,8 @@ cargo add qr-for-rust-laravel
 The six companion crates are the providers your app registers next to this one. Your application's
 own `laravel-rust` driver feature (`database-sqlite`, `database-postgres` or `database-mysql`)
 completes the build: the crate's `sqlite` / `postgres` / `mysql` features are for standalone builds,
-tests and docs.rs only.
+tests and docs.rs only. Accounts keyed by UUID or ULID take the `uuid-keys` / `ulid-keys` feature
+(`AUTHENTICATION_KEY_TYPE`), which switches refresh-tokens and passkeys to the same key type.
 
 Register the providers (see Usage), then create the signing keys, migrate and check the wiring:
 

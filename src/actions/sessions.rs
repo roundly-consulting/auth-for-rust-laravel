@@ -98,7 +98,7 @@ impl RefreshTokenPair {
             RedemptionAttempt::Redeemed(redeemed) => redeemed,
         };
         let family = redeemed.family_id.to_string();
-        let owner = match redeemed.owner.id.as_int() {
+        let owner = match crate::keys::parse(&redeemed.owner.id) {
             Some(key) => guard.find_by_key(key).await?,
             None => None,
         };

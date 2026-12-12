@@ -15,7 +15,8 @@ mod error;
 pub mod events;
 pub mod guard;
 pub mod http;
-pub(crate) mod internal;
+mod internal;
+pub(crate) mod keys;
 mod listeners;
 mod manager;
 pub mod models;
@@ -36,6 +37,7 @@ pub use guard::{
     NewAccountRow, RouteHook,
 };
 pub use internal::tokens::JwtAccessTokenRevoker;
+pub use keys::{AccountKey, account_key_type};
 pub use manager::{
     AuthenticationManager, ChallengesContext, EmailContext, GuardContext, InvitationsContext, PasskeysContext,
     PasswordsContext, ReauthenticationContext, TwoFactorContext,

@@ -45,16 +45,13 @@ pub(crate) async fn authenticate_any(
     if settings.check_denylist && api.denylist().await?.has(jti).await? {
         return Ok(None);
     }
-    let Some(key) = claims
-        .get_str("sub")
-        .and_then(package_toolkit_for_rust_laravel::reference::parse_int_key)
-    else {
+    let Some(key) = claims.get_str("sub").and_then(crate::keys::parse_str) else {
         return Ok(None);
     };
     let Some(account) = guard.find_by_key(key).await? else {
         return Ok(None);
     };
-    if account.key().to_string() != claims.get_str("sub").unwrap_or_default() {
+    if account.key() != key {
         return Ok(None);
     }
     if !claims.has("tv") || claims.int("tv").ok() != Some(account.token_version()) {

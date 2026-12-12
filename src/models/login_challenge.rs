@@ -17,7 +17,7 @@ pub struct LoginChallenge {
     /// The account's morph name.
     pub account_type: String,
     /// The account's key.
-    pub account_id: i64,
+    pub account_id: crate::keys::AccountKey,
     /// The digest of the challenge token.
     #[serde(skip)]
     pub token_hash: Digest,
@@ -114,7 +114,7 @@ impl LoginChallengeFactory {
         create!(LoginChallenge {
             guard: "users",
             account_type: "user",
-            account_id: fake.number(1_i64..=100_000),
+            account_id: crate::keys::fake(fake),
             token_hash: Digest::new(laravel::str::random(64)),
             method: LoginMethod::Password,
             required_steps: Json(Vec::new()),

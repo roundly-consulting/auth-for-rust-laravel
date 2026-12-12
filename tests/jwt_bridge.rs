@@ -1,6 +1,9 @@
 //! The host jwt bridge (PHP `AccountUserProvider` + `TokenVersionResolver`): host routes behind
 //! `Authenticate::via::<JwtGuard<User>>()` refuse disabled accounts and tokens a `tv` bump revoked.
 
+// Integer account keys: the `uuid-keys` / `ulid-keys` builds run tests/string_keys.rs.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+
 mod common;
 
 use auth_for_rust_laravel::authentication;

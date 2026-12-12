@@ -101,6 +101,9 @@ impl AuthenticationServiceProvider {
 /// None today; the jwt checks report a missing jwt guard as a problem.
 pub async fn problems(registry: &GuardRegistry) -> Vec<String> {
     let mut problems = Vec::new();
+    if let Some(problem) = AuthenticationConfig::current().and_then(|config| crate::keys::problem(&config.key_type)) {
+        problems.push(problem);
+    }
     if !registry.has(registry.default_name()) {
         problems.push(format!(
             "authentication.default names the guard [{}], which is not configured.",

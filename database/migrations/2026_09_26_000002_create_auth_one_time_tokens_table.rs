@@ -8,7 +8,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("guard").length(64);
             table.string("purpose").length(32);
-            table.morphs("account");
+            crate::keys::account_morphs(table, "account", false);
             table.string("email").length(255);
             table.char("token_hash").length(64).nullable().unique();
             table.char("code_hash").length(64).nullable();

@@ -24,6 +24,7 @@ use crate::config::{AuthenticationConfig, GuardSettings};
 use crate::data::NewAccountData;
 use crate::enums::{NotificationType, PasskeyMode, TwoFactorMode};
 use crate::error::{AuthenticationError, Result};
+use crate::keys::AccountKey;
 use crate::services::{
     AcceptLanguage, AccountCreator, BreachedPasswordChecker, ClaimsResolver, DefaultClaimsResolver,
     DeviceFingerprinter, KeyedDeviceFingerprinter, LocaleNegotiator, NotPwnedPasswordChecker, NullRiskAssessor,
@@ -49,13 +50,13 @@ pub trait AccountRepository: Send + Sync {
     ) -> Result<Option<Box<dyn AuthAccount>>>;
 
     /// The live account with key `key`.
-    async fn find_by_key(&self, key: i64) -> Result<Option<Box<dyn AuthAccount>>>;
+    async fn find_by_key(&self, key: AccountKey) -> Result<Option<Box<dyn AuthAccount>>>;
 
     /// Inserts an account row (each value in the model's own column) and loads it.
     async fn insert(&self, row: NewAccountRow) -> Result<Box<dyn AuthAccount>>;
 
     /// Locks the account row for the running transaction (`SELECT … FOR UPDATE`).
-    async fn lock(&self, key: i64) -> Result<()>;
+    async fn lock(&self, key: AccountKey) -> Result<()>;
 
     /// The account table (for `authentication:check`).
     fn table(&self) -> &'static str;
@@ -122,7 +123,8 @@ impl<A: Account> AccountRepository for ModelAccounts<A> {
             .map(|account| Box::new(account) as Box<dyn AuthAccount>))
     }
 
-    async fn find_by_key(&self, key: i64) -> Result<Option<Box<dyn AuthAccount>>> {
+    async fn find_by_key(&self, key: AccountKey) -> Result<Option<Box<dyn AuthAccount>>> {
+        #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
         if key < 0 {
             return Ok(None);
         }
@@ -151,9 +153,20 @@ impl<A: Account> AccountRepository for ModelAccounts<A> {
         for stamp in [A::META.created_at, A::META.updated_at].into_iter().flatten() {
             values = values.set(stamp.name, row.now);
         }
-        let id = db::table(A::META.table)
+        // A UUID / ULID key is made here (PHP's `HasUuids` / `HasUlids`); an integer one by the
+        // database.
+        #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
+        let id: AccountKey = db::table(A::META.table)
             .insert_get_id(values, A::META.key.name())
             .await?;
+        #[cfg(any(feature = "ulid-keys", feature = "uuid-keys"))]
+        let id = {
+            let key = crate::keys::new_key();
+            db::table(A::META.table)
+                .insert(values.set(A::META.key.name(), key))
+                .await?;
+            key
+        };
         let account = package_toolkit_for_rust_laravel::database::query::<A>()
             .filter(A::META.key.eq(id))
             .first()
@@ -188,7 +201,7 @@ impl<A: Account> AccountRepository for ModelAccounts<A> {
         A::EMAIL_VERIFIED_AT.name()
     }
 
-    async fn lock(&self, key: i64) -> Result<()> {
+    async fn lock(&self, key: AccountKey) -> Result<()> {
         package_toolkit_for_rust_laravel::database::query::<A>()
             .filter(A::META.key.eq(key))
             .lock_for_update()
@@ -380,7 +393,7 @@ impl GuardConfig {
     /// # Errors
     ///
     /// A database failure.
-    pub async fn find_by_key(&self, key: i64) -> Result<Option<Box<dyn AuthAccount>>> {
+    pub async fn find_by_key(&self, key: AccountKey) -> Result<Option<Box<dyn AuthAccount>>> {
         self.accounts.find_by_key(key).await
     }
 

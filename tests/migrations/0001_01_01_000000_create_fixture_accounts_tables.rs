@@ -6,11 +6,28 @@ use auth_for_rust_laravel::schema::{AuthenticationColumnNames, define_authentica
 use laravel::db::AnyTransaction;
 use two_factor_for_rust_laravel::schema::{TwoFactorColumnNames, define_two_factor_columns};
 
+/// The account key column, typed as the build keys accounts.
+fn account_key(table: &mut laravel::db::schema::Blueprint) {
+    match auth_for_rust_laravel::account_key_type() {
+        "uuid" => {
+            table.uuid("id");
+            table.primary("id");
+        }
+        "ulid" => {
+            table.ulid("id");
+            table.primary("id");
+        }
+        _ => {
+            table.id();
+        }
+    }
+}
+
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     for name in ["users", "clients"] {
         tx.schema()
             .create(name, |table| {
-                table.id();
+                account_key(table);
                 table.string("name").nullable();
                 table.string("email").unique();
                 table.timestamp("email_verified_at").nullable();
@@ -26,7 +43,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     // An account with remapped columns, no timestamps, typed host columns and a `user` identifier.
     tx.schema()
         .create("members", |table| {
-            table.id();
+            account_key(table);
             table.string("user").unique();
             table.string("email").unique();
             table.timestamp("verified_at").nullable();

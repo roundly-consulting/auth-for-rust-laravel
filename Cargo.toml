@@ -22,6 +22,12 @@ postgres = ["laravel-rust/database-postgres", "package-toolkit-for-rust-laravel/
 mysql = ["laravel-rust/database-mysql", "package-toolkit-for-rust-laravel/mysql"]
 # Test helpers for hosts: acting as an account, minting its tokens.
 testing = []
+## Accounts keyed by UUID (`AUTHENTICATION_KEY_TYPE=uuid`): types the `account_id` / `inviter_id`
+## columns and every account key, and switches refresh-tokens and passkeys to UUID owners (the
+## morph columns are shared, as PHP's config couples them).
+uuid-keys = ["refresh-tokens-for-rust-laravel/uuid-keys", "passkeys-for-rust-laravel/uuid-keys"]
+## Accounts keyed by ULID (`AUTHENTICATION_KEY_TYPE=ulid`), as `uuid-keys`.
+ulid-keys = ["refresh-tokens-for-rust-laravel/ulid-keys", "passkeys-for-rust-laravel/ulid-keys"]
 
 [package.metadata.docs.rs]
 features = ["sqlite", "testing"]

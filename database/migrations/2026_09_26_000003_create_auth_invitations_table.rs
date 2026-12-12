@@ -9,8 +9,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.string("guard").length(64);
             table.string("email").length(255).index();
             table.char("token_hash").length(64).nullable().unique();
-            table.nullable_morphs("inviter");
-            table.nullable_morphs("account");
+            crate::keys::account_morphs(table, "inviter", true);
+            crate::keys::account_morphs(table, "account", true);
             table.jsonb("payload").nullable();
             table.string("locale").length(12).nullable();
             table.small_integer("send_count").unsigned().default("0");

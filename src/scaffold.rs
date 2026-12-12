@@ -54,8 +54,16 @@ impl GuardScaffold {
             laravel::str::Str::snake(class.as_str())
         );
         let _ = writeln!(out, "pub struct {class} {{");
+        // The key follows the build (PHP's `make:guard` picks `HasUuids` / `HasUlids` from
+        // `authentication.key_type`).
+        let (key, new_key) = match crate::keys::account_key_type() {
+            "uuid" => ("laravel::str::Uuid", "\n            id: laravel::str::uuid7(),"),
+            "ulid" => ("laravel::str::Ulid", "\n            id: laravel::str::ulid(),"),
+            _ => ("i64", ""),
+        };
+        let id_field = format!("    pub id: {key},");
         let mut fields = vec![
-            "    pub id: i64,",
+            id_field.as_str(),
             "    pub name: Option<String>,",
             "    #[default]\n    pub email: String,",
             "    pub email_verified_at: Option<Timestamp>,",
@@ -92,7 +100,7 @@ impl GuardScaffold {
         let _ = writeln!(out, "}}\n");
         let _ = writeln!(
             out,
-            "impl Authenticatable for {class} {{\n    type Id = i64;\n\n    fn auth_id(&self) -> i64 {{\n        self.id\n    }}\n\n    fn auth_password(&self) -> Option<&PasswordHash> {{\n        self.password.as_ref()\n    }}\n\n    fn remember_token(&self) -> Option<&str> {{\n        None\n    }}\n}}\n"
+            "impl Authenticatable for {class} {{\n    type Id = {key};\n\n    fn auth_id(&self) -> {key} {{\n        self.id\n    }}\n\n    fn auth_password(&self) -> Option<&PasswordHash> {{\n        self.password.as_ref()\n    }}\n\n    fn remember_token(&self) -> Option<&str> {{\n        None\n    }}\n}}\n"
         );
         let _ = writeln!(
             out,
@@ -129,7 +137,7 @@ impl GuardScaffold {
         let _ = writeln!(out, "}}\n");
         let _ = writeln!(
             out,
-            "#[factory({class})]\npub struct {class}Factory;\n\nimpl {class}Factory {{\n    fn definition(fake: &mut Faker) -> impl IntoCreate<{class}> {{\n        create!({class} {{\n            name: Some(fake.name()),\n            email: fake.email().to_lowercase(),\n            email_verified_at: Some(laravel::now().timestamp()),\n            // bcrypt of \"password\", as Laravel's UserFactory hashes it once.
+            "#[factory({class})]\npub struct {class}Factory;\n\nimpl {class}Factory {{\n    fn definition(fake: &mut Faker) -> impl IntoCreate<{class}> {{\n        create!({class} {{{new_key}\n            name: Some(fake.name()),\n            email: fake.email().to_lowercase(),\n            email_verified_at: Some(laravel::now().timestamp()),\n            // bcrypt of \"password\", as Laravel's UserFactory hashes it once.
             password: Some(PasswordHash::from(\"$2y$12$cvo0O3UXW8DNo0k5rBrosOGGeALkeU3oYNd7bQIo2imVq9YDws3YK\")),\n        }})\n    }}\n}}"
         );
         out
@@ -160,7 +168,23 @@ impl GuardScaffold {
             "\npub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {{"
         );
         let _ = writeln!(out, "    tx.schema()\n        .create(\"{}\", |table| {{", self.table);
-        let _ = writeln!(out, "            table.id();");
+        match crate::keys::account_key_type() {
+            "uuid" => {
+                let _ = writeln!(
+                    out,
+                    "            table.uuid(\"id\");\n            table.primary(\"id\");"
+                );
+            }
+            "ulid" => {
+                let _ = writeln!(
+                    out,
+                    "            table.ulid(\"id\");\n            table.primary(\"id\");"
+                );
+            }
+            _ => {
+                let _ = writeln!(out, "            table.id();");
+            }
+        }
         let _ = writeln!(out, "            table.string(\"name\").nullable();");
         let _ = writeln!(out, "            table.string(\"email\").unique();");
         let _ = writeln!(out, "            table.timestamp(\"email_verified_at\").nullable();");

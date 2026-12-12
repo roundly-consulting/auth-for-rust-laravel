@@ -1,5 +1,8 @@
 //! Passkeys over the routes: registration, passwordless login, management.
 
+// Integer account keys: the `uuid-keys` / `ulid-keys` builds run tests/string_keys.rs.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+
 mod common;
 
 use laravel::testing::prelude::*;

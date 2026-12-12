@@ -16,7 +16,7 @@ pub struct LoginActivity {
     /// The account's morph name.
     pub account_type: Option<String>,
     /// The account's key.
-    pub account_id: Option<i64>,
+    pub account_id: Option<crate::keys::AccountKey>,
     /// What happened.
     pub r#type: ActivityType,
     /// How it ended.

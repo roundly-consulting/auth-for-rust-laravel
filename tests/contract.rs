@@ -2,6 +2,8 @@
 //! response, the response bodies, frontend URLs, locale negotiation, every mail and the routes.
 
 #![allow(clippy::unused_async, reason = "`laravel::test` runs async functions")]
+// Integer account keys: the `uuid-keys` / `ulid-keys` builds run tests/string_keys.rs.
+#![cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
 
 mod common;
 
