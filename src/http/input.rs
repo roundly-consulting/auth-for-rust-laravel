@@ -16,6 +16,56 @@ pub(crate) struct Input {
     errors: Vec<(String, Vec<String>)>,
 }
 
+/// PHP `filter_var($value, FILTER_VALIDATE_INT)` on a decoded JSON value: Laravel's `integer` rule.
+/// `true` is 1; a float counts when PHP prints it as an integer (`precision` 14).
+fn php_int(value: &Value) -> Option<i64> {
+    match value {
+        Value::Bool(true) => Some(1),
+        Value::Number(number) => number.as_i64().or_else(|| number.as_f64().and_then(php_float_int)),
+        Value::String(text) => php_int_string(text),
+        _ => None,
+    }
+}
+
+/// `FILTER_VALIDATE_INT` on a string: trimmed of `" \t\n\r\x0B"`, an optional sign, then `0` or
+/// digits without a leading zero, within `i64`.
+fn php_int_string(text: &str) -> Option<i64> {
+    let text = text.trim_matches([' ', '\t', '\n', '\r', '\x0B']);
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let canonical = !digits.is_empty()
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
+        && (digits.len() == 1 || !digits.starts_with('0'));
+    if !canonical {
+        return None;
+    }
+    if text.starts_with('-') {
+        format!("-{digits}").parse().ok()
+    } else {
+        digits.parse().ok()
+    }
+}
+
+/// A float as PHP prints it (`%.14G`), read by [`php_int_string`]: an integral value below 10^14.
+fn php_float_int(number: f64) -> Option<i64> {
+    if !number.is_finite() {
+        return None;
+    }
+    // `d.ddddddddddddde±x`: the 14 significant digits PHP keeps.
+    let printed = format!("{number:.13e}");
+    let (mantissa, exponent) = printed.split_once('e')?;
+    let exponent = usize::try_from(exponent.parse::<i32>().ok()?).ok()?;
+    if exponent >= 14 {
+        return None;
+    }
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let (whole, fraction) = digits.split_at(exponent + 1);
+    if fraction.bytes().any(|byte| byte != b'0') {
+        return None;
+    }
+    let sign = if mantissa.starts_with('-') { "-" } else { "" };
+    php_int_string(&format!("{sign}{whole}"))
+}
+
 fn normalize(key: Option<&str>, value: Value) -> Value {
     match value {
         Value::String(text) => {
@@ -178,15 +228,7 @@ impl Input {
     /// `nullable|integer|min:A|max:B`.
     pub(crate) fn integer(&mut self, field: &str, min: i64, max: i64) -> Option<i64> {
         let value = self.present(field).cloned()?;
-        let number = match &value {
-            Value::Number(number) => number.as_i64(),
-            Value::String(text) => text
-                .parse::<i64>()
-                .ok()
-                .filter(|_| text.chars().all(|c| c.is_ascii_digit() || c == '-')),
-            _ => None,
-        };
-        let Some(number) = number else {
+        let Some(number) = php_int(&value) else {
             self.fail(
                 field,
                 laravel_message("The :attribute field must be an integer.", field, &[]),
@@ -292,6 +334,53 @@ impl Input {
             Ok(())
         } else {
             Err(AuthenticationError::Validation { errors: self.errors })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::php_int;
+
+    /// Each answer as PHP 8.5's `filter_var(…, FILTER_VALIDATE_INT)` gives it.
+    #[test]
+    fn php_int_matches_filter_validate_int() {
+        let cases = [
+            (json!("0600"), None),
+            (json!("+600"), Some(600)),
+            (json!("-0"), Some(0)),
+            (json!("+0"), Some(0)),
+            (json!("00"), None),
+            (json!(" 600 "), Some(600)),
+            (json!("\u{b}600\n"), Some(600)),
+            (json!("\u{c}600"), None),
+            (json!("600\u{0}"), None),
+            (json!("6 00"), None),
+            (json!("-600"), Some(-600)),
+            (json!("-0600"), None),
+            (json!("600.0"), None),
+            (json!("1e3"), None),
+            (json!("0x10"), None),
+            (json!("9223372036854775807"), Some(i64::MAX)),
+            (json!("9223372036854775808"), None),
+            (json!("-9223372036854775808"), Some(i64::MIN)),
+            (json!(""), None),
+            (json!("+"), None),
+            (json!(600.0), Some(600)),
+            (json!(600.5), None),
+            (json!(-0.0), Some(0)),
+            (json!(99_999_999_999_999.0), Some(99_999_999_999_999)),
+            (json!(100_000_000_000_000.0), None),
+            (json!(1e20), None),
+            (json!(u64::MAX), None),
+            (json!(true), Some(1)),
+            (json!(false), None),
+            (json!([1]), None),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(php_int(&value), expected, "{value}");
         }
     }
 }

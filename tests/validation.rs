@@ -148,3 +148,55 @@ async fn a_form_body_is_read_like_json(app: Application) {
     response.assert_status(200);
     assert_eq!(response.json()["status"], "authenticated");
 }
+
+// Laravel's `integer` rule is `filter_var(FILTER_VALIDATE_INT)`: a sign, no leading zeros, an
+// integral float (chat review #4).
+#[laravel::test(app = common::create)]
+async fn the_integer_rule_follows_filter_validate_int(app: Application) {
+    let _mails = laravel::mail::fake();
+    common::user("ada@example.com").await;
+    let token = common::bearer(&common::sign_in(&app, "ada@example.com").await);
+    for (index, ttl) in [json!("+600"), json!(600.0), json!(6e2), json!("-0600")]
+        .into_iter()
+        .enumerate()
+    {
+        let accepted = index < 3;
+        let response = app
+            .post("/users/auth/invitations")
+            .token(&token)
+            .json(json!({ "email": format!("guest{index}@example.com"), "send": false, "ttl": ttl }))
+            .await;
+        if accepted {
+            response.assert_status(201);
+        } else {
+            response.assert_status(422);
+            assert_eq!(response.json()["errors"]["ttl"][0], "The ttl field must be an integer.");
+        }
+    }
+    for ttl in [
+        json!("0600"),
+        json!("00600"),
+        json!(600.5),
+        json!("6 00"),
+        json!("1e3"),
+        json!(false),
+    ] {
+        let e = errors(
+            &app,
+            "/users/auth/invitations",
+            Some(&token),
+            json!({ "email": "a@example.com", "ttl": ttl }),
+        )
+        .await;
+        assert_eq!(e["ttl"][0], "The ttl field must be an integer.", "{ttl}");
+    }
+    // `true` is the integer 1 to Laravel, so it fails `min`, not `integer`.
+    let e = errors(
+        &app,
+        "/users/auth/invitations",
+        Some(&token),
+        json!({ "email": "a@example.com", "ttl": true }),
+    )
+    .await;
+    assert_eq!(e["ttl"][0], "The ttl field must be at least 60.");
+}

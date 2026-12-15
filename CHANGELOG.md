@@ -56,3 +56,5 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
   was unreachable.
 - `ResendInvitation` no longer overflows on a huge `invitations.resend_cooldown` (a 500); the wait
   saturates.
+- The `integer` rule (invitation `ttl`) follows PHP's `FILTER_VALIDATE_INT`: `+600` and `600.0` pass,
+  `0600` fails.
