@@ -241,8 +241,12 @@ impl ResendInvitation {
         }
         let cooldown = settings.invitations.resend_cooldown;
         let wait = |last: Option<laravel::time::Timestamp>| {
-            last.map(|last| last.as_second() + cooldown - now.as_second())
-                .filter(|seconds| *seconds > 0)
+            last.map(|last| {
+                last.as_second()
+                    .saturating_add(cooldown)
+                    .saturating_sub(now.as_second())
+            })
+            .filter(|seconds| *seconds > 0)
         };
         if let Some(seconds) = wait(invitation.last_sent_at) {
             return Err(AuthenticationError::too_many_attempts(seconds.unsigned_abs()));

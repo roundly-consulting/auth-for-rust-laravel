@@ -54,3 +54,5 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
   model's `EMAIL` column; lookups and inserts used one, the model the other.
 - The boot (and `authentication:check`) reports a guard name registered twice; the second guard
   was unreachable.
+- `ResendInvitation` no longer overflows on a huge `invitations.resend_cooldown` (a 500); the wait
+  saturates.

@@ -98,3 +98,34 @@ async fn an_unknown_invitation_link_is_invalid(app: Application) {
     response.assert_status(422);
     assert_eq!(response.json()["code"], "invalid_invitation");
 }
+
+fn huge_cooldown_app() -> Application {
+    common::configure_using(
+        auth_for_rust_laravel::AuthenticationServiceProvider::new()
+            .guard(common::users_guard().configure(|settings| settings.invitations.resend_cooldown = i64::MAX))
+            .guard(common::clients_guard()),
+        &[],
+    )
+    .create()
+}
+
+// `last_sent_at + cooldown` overflowed i64 (a panic in debug, a wrap in release).
+#[laravel::test(app = huge_cooldown_app)]
+async fn a_huge_resend_cooldown_answers_too_many_attempts(app: Application) {
+    let _mails = laravel::mail::fake();
+    common::user("admin@example.com").await;
+    let token = common::bearer(&common::sign_in(&app, "admin@example.com").await);
+    let created = app
+        .post("/users/auth/invitations")
+        .token(&token)
+        .json(json!({ "email": "new@example.com" }))
+        .await;
+    created.assert_status(201);
+    let id = created.json()["data"]["id"].as_i64().unwrap();
+    let resent = app
+        .post(format!("/users/auth/invitations/{id}/resend"))
+        .token(&token)
+        .await;
+    resent.assert_status(429);
+    assert_eq!(resent.json()["code"], "too_many_attempts");
+}
