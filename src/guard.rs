@@ -67,6 +67,10 @@ pub trait AccountRepository: Send + Sync {
 
     /// The email-verified-at column.
     fn verified_column(&self) -> &'static str;
+
+    /// The model's email column ([`Account::EMAIL`]): the guard's `identifier.email_column` must
+    /// name it.
+    fn email_column(&self) -> &'static str;
 }
 
 /// The [`AccountRepository`] of an [`Account`] model.
@@ -199,6 +203,10 @@ impl<A: Account> AccountRepository for ModelAccounts<A> {
 
     fn verified_column(&self) -> &'static str {
         A::EMAIL_VERIFIED_AT.name()
+    }
+
+    fn email_column(&self) -> &'static str {
+        A::EMAIL.name()
     }
 
     async fn lock(&self, key: AccountKey) -> Result<()> {

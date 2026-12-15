@@ -47,3 +47,10 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
 - Invitation and passkey route ids, token subjects and owner keys are read only in their canonical
   form (`reference::parse_int_key`): `"05"`, `"+5"` and `" 5"` name nothing.
 - CI runs the doctests (`cargo test --doc`), which `llvm-cov` skips.
+
+### Fixed
+
+- The boot (and `authentication:check`) reports an `identifier.email_column` that is not the
+  model's `EMAIL` column; lookups and inserts used one, the model the other.
+- The boot (and `authentication:check`) reports a guard name registered twice; the second guard
+  was unreachable.

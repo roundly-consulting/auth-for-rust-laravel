@@ -120,6 +120,26 @@ pub async fn problems(registry: &GuardRegistry) -> Vec<String> {
 pub async fn guard_problems(registry: &GuardRegistry, guard: &GuardConfig) -> Vec<String> {
     let prefix = format!("authentication.guards.{}", guard.name());
     let mut problems = guard.settings().problems(guard.name());
+    // PHP's guards are config keys, so a name is unique; here a second `.guard(..)` with the same
+    // name would be unreachable (the registry answers the first, its routes stay unmounted).
+    if registry
+        .all()
+        .iter()
+        .filter(|other| other.name() == guard.name())
+        .count()
+        > 1
+    {
+        problems.push(format!("The guard [{}] is registered twice.", guard.name()));
+    }
+    // PHP reads and writes the address through this one setting; here the model's `EMAIL` column
+    // does, so the two must agree or lookups and inserts miss the model's column.
+    let email_column = &guard.settings().identifier.email_column;
+    if !email_column.trim().is_empty() && email_column != guard.accounts.email_column() {
+        problems.push(format!(
+            "{prefix}.identifier.email_column [{email_column}] must be the model's email column [{}].",
+            guard.accounts.email_column()
+        ));
+    }
     let audience = match jwt_for_rust_laravel::jwt().await {
         Ok(jwt) => match jwt.guard_settings(guard.jwt_guard()).await {
             Ok(settings) => {

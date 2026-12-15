@@ -97,3 +97,39 @@ async fn a_missing_default_guard_stops_the_boot() {
         .err();
     assert!(error.unwrap_or_default().contains("nobody"));
 }
+
+#[tokio::test]
+async fn the_email_column_must_be_the_models_email_column() {
+    // The model reads and writes its `EMAIL` column; a guard looking addresses up elsewhere would
+    // answer 202 without mailing and fail every registration (chat review #1).
+    let guard = common::users_guard().configure(|settings| settings.identifier.email_column = "name".to_owned());
+    let error = booted(guard, Some(common::clients_guard()))
+        .await
+        .err()
+        .unwrap_or_default();
+    assert!(
+        error.contains("identifier.email_column [name] must be the model's email column [email]"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn a_guard_name_may_be_registered_once() {
+    let twice = auth_for_rust_laravel::AuthGuard::<common::Client>::new("users")
+        .jwt_audience("app-clients")
+        .configure(|settings| {
+            settings.login.password = false;
+            settings.login.magic_link = true;
+            settings.passkeys.mode = auth_for_rust_laravel::enums::PasskeyMode::Off;
+            settings.passkeys.second_factor = auth_for_rust_laravel::enums::PasskeySecondFactor::Off;
+            settings.login.passkey = false;
+        });
+    let provider = auth_for_rust_laravel::AuthenticationServiceProvider::new()
+        .guard(common::users_guard())
+        .guard(twice);
+    let error = boot(common::configure_using(provider, &[]))
+        .await
+        .err()
+        .unwrap_or_default();
+    assert!(error.contains("The guard [users] is registered twice"), "{error}");
+}
