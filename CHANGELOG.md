@@ -50,6 +50,9 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
 
 ### Fixed
 
+- A login challenge with a stored step this version doesn't know (the PHP twin's or a newer
+  release's) is refused with `ChallengeInvalid` instead of skipping the step, which let the last
+  known step finish the login without it. `LoginChallenge::remaining()` returns a `Result`.
 - The boot (and `authentication:check`) reports an `identifier.email_column` that is not the
   model's `EMAIL` column; lookups and inserts used one, the model the other.
 - The boot (and `authentication:check`) reports a guard name registered twice; the second guard

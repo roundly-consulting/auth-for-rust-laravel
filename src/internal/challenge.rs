@@ -286,7 +286,7 @@ pub(crate) fn next_requirement(
     method: FactorMethod,
 ) -> Result<ChallengeRequirement> {
     challenge
-        .remaining()
+        .remaining()?
         .into_iter()
         .next()
         .filter(|next| steps.contains(&next.step) && next.allows(method))
@@ -419,7 +419,7 @@ pub(crate) async fn advance(
     context: &SessionContext,
     token_version: Option<i64>,
 ) -> Result<LoginResult> {
-    let mut remaining = challenge.remaining();
+    let mut remaining = challenge.remaining()?;
     if remaining.is_empty() || remaining[0].step != completes {
         return Err(AuthenticationError::ChallengeInvalid);
     }
@@ -466,7 +466,7 @@ pub(crate) async fn advance(
         expires_at: fresh.expires_at,
         method: fresh.method,
         completed: fresh.completed(),
-        remaining: fresh.remaining(),
+        remaining: fresh.remaining()?,
         attempts_left: fresh.attempts_left(),
         challenge_id: Some(fresh.id),
     }))

@@ -4,6 +4,7 @@ use laravel::time::Timestamp;
 use serde_json::{Map, Value};
 
 use super::Digest;
+use crate::AuthenticationError;
 use crate::data::ChallengeRequirement;
 use crate::enums::{AuthMethodReference, ChallengeStep, LoginMethod};
 
@@ -72,11 +73,16 @@ impl LoginChallenge {
     }
 
     /// The remaining requirements.
-    pub fn remaining(&self) -> Vec<ChallengeRequirement> {
+    ///
+    /// # Errors
+    ///
+    /// [`AuthenticationError::ChallengeInvalid`] for a stored step this version can't read (the PHP
+    /// twin's or a newer release's): skipping it would finish the login without that step.
+    pub fn remaining(&self) -> Result<Vec<ChallengeRequirement>, AuthenticationError> {
         self.required_steps
             .0
             .iter()
-            .filter_map(ChallengeRequirement::from_storage)
+            .map(|stored| ChallengeRequirement::from_storage(stored).ok_or(AuthenticationError::ChallengeInvalid))
             .collect()
     }
 

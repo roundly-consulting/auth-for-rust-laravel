@@ -59,7 +59,7 @@ async fn every_model_has_a_factory(app: Application) {
         [] as [auth_for_rust_laravel::enums::ChallengeStep; 0]
     );
     assert!(challenge.context_value("amr").is_none() || !challenge.auth_methods().is_empty());
-    let _ = challenge.remaining();
+    assert_eq!(challenge.remaining().unwrap().len(), 0);
     assert_eq!(
         LoginChallenge::query()
             .filter(LoginChallenge::live() & LoginChallenge::active())

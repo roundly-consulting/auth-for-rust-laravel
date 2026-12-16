@@ -381,3 +381,53 @@ async fn an_elevated_risk_login_notifies_the_owner(app: Application) {
     response.assert_status(200);
     assert!(!mails.sent::<auth_for_rust_laravel::AuthenticationMail>().is_empty());
 }
+
+// Q16: a stored step this version doesn't know (the PHP twin's or a newer release's) refuses the
+// challenge. Dropping it would let the last known step finish the login without it.
+#[laravel::test(app = common::create)]
+async fn a_challenge_with_a_stored_step_it_does_not_know_is_refused(app: Application) {
+    use auth_for_rust_laravel::models::LoginChallenge;
+    use laravel::db::Json;
+
+    let (_, secret) = with_totp("ada@example.com").await;
+    let pending = challenge(&common::context()).await;
+    let mut stored = LoginChallenge::query().first().await.unwrap().unwrap();
+    let mut steps = stored.required_steps.0.clone();
+    steps.push(json!({"step": "hardware_key", "methods": ["totp"]}));
+    laravel::model::update!(stored {
+        required_steps: Json(steps)
+    })
+    .await
+    .unwrap();
+    app.travel(laravel::time::ToSpan::seconds(31));
+    let code = common::totp(&secret).await;
+    let guard = authentication().await.unwrap().guard(Some("users")).unwrap();
+    let refused = guard
+        .challenges()
+        .complete(&step(&pending.token, &code, common::context()))
+        .await;
+    assert!(
+        matches!(refused, Err(AuthenticationError::ChallengeInvalid)),
+        "{refused:?}"
+    );
+    let fresh = LoginChallenge::query().first().await.unwrap().unwrap();
+    assert!(fresh.completed_at.is_none());
+    assert_eq!(fresh.version, 0);
+
+    for bad in [
+        json!({"step": "hardware_key", "methods": ["totp"]}),
+        json!({"methods": ["totp"]}),
+        json!("second_factor"),
+    ] {
+        let mut row = LoginChallenge::query().first().await.unwrap().unwrap();
+        laravel::model::update!(row {
+            required_steps: Json(vec![bad.clone(), json!({"step": "second_factor", "methods": ["totp"]})])
+        })
+        .await
+        .unwrap();
+        assert!(
+            matches!(row.remaining(), Err(AuthenticationError::ChallengeInvalid)),
+            "{bad}"
+        );
+    }
+}
