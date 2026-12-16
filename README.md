@@ -60,13 +60,17 @@ Give the guard's model the account columns, then register the providers and a gu
 `src/app.rs`:
 
 ```rust
-use auth_for_rust_laravel::{Account, AuthGuard, AuthenticationServiceProvider, authentication_columns};
+use auth_for_rust_laravel::{Account, AuthGuard, AuthenticationServiceProvider, SoftDeletable, authentication_columns};
 use crypto_for_rust_laravel::CryptoServiceProvider;
 use jwt_for_rust_laravel::JwtServiceProvider;
 use passkeys_for_rust_laravel::PasskeysServiceProvider;
 use qr_for_rust_laravel::QrServiceProvider;
 use refresh_tokens_for_rust_laravel::RefreshTokensServiceProvider;
 use two_factor_for_rust_laravel::TwoFactorServiceProvider;
+
+impl SoftDeletable for User {
+    const DELETED_AT: Option<&'static str> = Some("deleted_at"); // or `{}` without soft deletes
+}
 
 impl Account for User {
     authentication_columns!();

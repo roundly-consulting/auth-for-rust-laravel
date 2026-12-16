@@ -77,6 +77,7 @@ async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
         "providers.add(RefreshTokensServiceProvider::new().owner::<User>());",
         "providers.add(PasskeysServiceProvider::new().owner::<User>());",
         "laravel authentication:check",
+        "impl SoftDeletable for User {",
     ] {
         assert!(readme.contains(line), "README lost: {line}");
     }

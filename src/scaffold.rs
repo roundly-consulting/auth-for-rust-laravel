@@ -120,10 +120,7 @@ impl GuardScaffold {
         if self.passkeys {
             let _ = writeln!(out, "impl HasPasskeys for {class} {{}}\n");
         }
-        let _ = writeln!(
-            out,
-            "impl Account for {class} {{\n    authentication_columns!();\n    const DELETED_AT: Option<&'static str> = Some(\"deleted_at\");"
-        );
+        let _ = writeln!(out, "impl Account for {class} {{\n    authentication_columns!();");
         if self.two_factor {
             let _ = writeln!(
                 out,

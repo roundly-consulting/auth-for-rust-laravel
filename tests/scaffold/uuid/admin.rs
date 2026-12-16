@@ -73,7 +73,6 @@ impl HasPasskeys for Admin {}
 
 impl Account for Admin {
     authentication_columns!();
-    const DELETED_AT: Option<&'static str> = Some("deleted_at");
 
     fn two_factor(&mut self) -> Option<&mut dyn TwoFactorAccount> {
         Some(self)

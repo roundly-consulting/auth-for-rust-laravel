@@ -13,6 +13,10 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
   `auth_for_rust_laravel::SoftDeletable`, because refresh-tokens, two-factor and passkeys now
   require it: move `const DELETED_AT` from `impl HasRefreshTokens` / `impl HasPasskeys` to
   `impl SoftDeletable for <Model>`. `authentication:guard` writes that impl.
+- `Account` requires `SoftDeletable` and loses its own `const DELETED_AT`: one
+  `impl SoftDeletable for <Model>` now hides a trashed account from every guard lookup (sign-in, the
+  JWT bridge, `find_by_key`), qualified with the table. Before, a model that declared the column
+  only for refresh-tokens and passkeys could still sign in once trashed.
 - With `ulid-keys`, `AccountKey` is the toolkit's `LowerUlid` (refresh-tokens and passkeys moved
   their owner keys to it): account keys and every column naming one (`account_id`, `inviter_id`,
   the morph ids) are bound and stored lower case, as PHP's `HasUlids` stores them. A `ModelRef`,

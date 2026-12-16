@@ -10,6 +10,7 @@ use laravel::hash::PasswordHash;
 use laravel::model::{Column, Model};
 use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::async_trait;
+use package_toolkit_for_rust_laravel::database::SoftDeletable;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 use passkeys_for_rust_laravel::PasskeyUser;
 use two_factor_for_rust_laravel::TwoFactorAccount;
@@ -26,12 +27,22 @@ use crate::error::Result;
 /// [`two_factor`](Account::two_factor) / [`passkey_user`](Account::passkey_user) to return `self`
 /// when the model implements those crates' traits.
 ///
+/// The model's soft-delete column comes from its [`SoftDeletable`] impl (the toolkit's hook, shared
+/// with refresh-tokens, two-factor and passkeys): a trashed account never signs in and its tokens
+/// stop working, as PHP's `SoftDeletes` scope hides it.
+///
 /// ```ignore
+/// impl SoftDeletable for User {
+///     const DELETED_AT: Option<&'static str> = Some("deleted_at"); // or `{}` without soft deletes
+/// }
+///
 /// impl Account for User {
 ///     authentication_columns!();
 /// }
 /// ```
-pub trait Account: Model<Key = crate::keys::AccountKey> + Authenticatable + Clone + Send + Sync + 'static {
+pub trait Account:
+    Model<Key = crate::keys::AccountKey> + SoftDeletable + Authenticatable + Clone + Send + Sync + 'static
+{
     /// The email address (the guard's `identifier.email_column`).
     const EMAIL: Column<Self, String>;
     /// The password hash (`password`); `None` for a passwordless account.
@@ -56,9 +67,6 @@ pub trait Account: Model<Key = crate::keys::AccountKey> + Authenticatable + Clon
     const LOCKED_UNTIL: Column<Self, Option<Timestamp>>;
     /// Failed password logins since the last success (`failed_login_count`).
     const FAILED_LOGIN_COUNT: Column<Self, i64>;
-    /// The soft-delete column, when the model soft-deletes: a trashed account never signs in.
-    const DELETED_AT: Option<&'static str> = None;
-
     /// The model's two-factor view, when it implements
     /// `two_factor_for_rust_laravel::HasTwoFactorAuthentication` (return `Some(self)`).
     fn two_factor(&mut self) -> Option<&mut dyn TwoFactorAccount> {
@@ -482,11 +490,7 @@ fn row_query<A: Account>(model: &A) -> laravel::db::Builder<A> {
     package_toolkit_for_rust_laravel::database::query::<A>().filter(A::META.key.eq(*A::META.key.get(model)))
 }
 
-/// A query of the account table without trashed rows.
+/// A query of the account table without trashed rows ([`SoftDeletable`]).
 pub(crate) fn live_query<A: Account>() -> laravel::db::Builder<A> {
-    let query = package_toolkit_for_rust_laravel::database::query::<A>();
-    match A::DELETED_AT {
-        Some(column) => query.filter(col(column).is_null()),
-        None => query,
-    }
+    package_toolkit_for_rust_laravel::database::query_without_trashed::<A>()
 }

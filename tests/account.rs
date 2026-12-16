@@ -124,6 +124,24 @@ async fn a_disabled_account_cannot_sign_in(app: Application) {
     );
 }
 
+/// One `impl SoftDeletable` (the toolkit's, shared with refresh-tokens, two-factor and passkeys)
+/// hides a trashed account from every guard lookup, as PHP's `SoftDeletes` scope does.
+#[laravel::test(app = common::create)]
+async fn a_trashed_account_cannot_sign_in_or_use_its_token(app: Application) {
+    let mut user = common::user("ada@example.com").await;
+    let token = common::bearer(&common::sign_in(&app, "ada@example.com").await);
+    laravel::model::update!(user {
+        deleted_at: Some(laravel::now().timestamp())
+    })
+    .await
+    .unwrap();
+    app.get("/users/auth/me").token(&token).await.assert_status(401);
+    app.post("/users/auth/login")
+        .json(json!({ "identifier": "ada@example.com", "password": "password" }))
+        .await
+        .assert_status(422);
+}
+
 #[laravel::test(app = common::create)]
 async fn login_attempts_are_rate_limited(app: Application) {
     common::user("ada@example.com").await;
