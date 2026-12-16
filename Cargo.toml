@@ -34,14 +34,14 @@ features = ["sqlite", "testing"]
 
 [dependencies]
 laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
-crypto-for-rust-laravel = { version = "0.1", path = "../crypto-for-rust-laravel" }
-enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
-jwt-for-rust-laravel = { version = "0.1", path = "../jwt-for-rust-laravel" }
-refresh-tokens-for-rust-laravel = { version = "0.1", path = "../refresh-tokens-for-rust-laravel" }
-two-factor-for-rust-laravel = { version = "0.1", path = "../two-factor-for-rust-laravel" }
-passkeys-for-rust-laravel = { version = "0.1", path = "../passkeys-for-rust-laravel" }
-qr-for-rust-laravel = { version = "0.1", path = "../qr-for-rust-laravel" }
+package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
+crypto-for-rust-laravel = { version = "0.1" }
+enums-for-rust-laravel = { version = "0.1" }
+jwt-for-rust-laravel = { version = "0.1" }
+refresh-tokens-for-rust-laravel = { version = "0.1" }
+two-factor-for-rust-laravel = { version = "0.1" }
+passkeys-for-rust-laravel = { version = "0.1" }
+qr-for-rust-laravel = { version = "0.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
@@ -58,8 +58,8 @@ tokio = { version = "1", features = ["rt"] }
 [dev-dependencies]
 auth-for-rust-laravel = { path = ".", features = ["testing"] }
 laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-passkeys-for-rust-laravel = { version = "0.1", path = "../passkeys-for-rust-laravel", features = ["testing"] }
-testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
+passkeys-for-rust-laravel = { version = "0.1", features = ["testing"] }
+testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 http = "1"
 axum = { version = "0.8", default-features = false }
