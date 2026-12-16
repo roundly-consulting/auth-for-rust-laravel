@@ -184,19 +184,39 @@ async fn a_two_factor_challenge_holds_the_string_key(app: Application) {
 
 #[cfg(feature = "ulid-keys")]
 #[laravel::test(app = common::create)]
-async fn a_lower_case_ulid_names_the_same_account(app: Application) {
+async fn ulid_keys_are_stored_lower_case_like_php(_app: Application) {
     let ada = user("ada@example.com").await;
+    let guard = authentication().await.unwrap().guard(Some("users")).unwrap();
+    guard
+        .invitations()
+        .create(&InvitationData::new("invitee@example.com").invited_by(ModelRef::new("user", ada.id.to_string())))
+        .await
+        .unwrap();
+    // PHP's `HasUlids` stores `strtolower(Str::ulid())`: the key and every column naming it.
     let lower = ada.id.to_string().to_lowercase();
+    let ids: Vec<String> = laravel::db::table("users").pluck("id").await.unwrap();
+    let inviters: Vec<String> = laravel::db::table("auth_invitations")
+        .pluck("inviter_id")
+        .await
+        .unwrap();
+    assert_eq!((ids, inviters), (vec![lower.clone()], vec![lower]));
+}
+
+#[cfg(feature = "ulid-keys")]
+#[laravel::test(app = common::create)]
+async fn an_upper_case_ulid_names_the_same_account(app: Application) {
+    let ada = user("ada@example.com").await;
+    let upper = ada.id.to_string().to_uppercase();
     let guard = authentication().await.unwrap().guard(Some("users")).unwrap();
     let invitation = guard
         .invitations()
-        .create(&InvitationData::new("invitee@example.com").invited_by(ModelRef::new("user", lower.as_str())))
+        .create(&InvitationData::new("invitee@example.com").invited_by(ModelRef::new("user", upper.as_str())))
         .await
         .unwrap();
     let _ = invitation;
     let stored = Invitation::query().first().await.unwrap().unwrap();
     assert_eq!(stored.inviter_id, Some(ada.id), "stored in the canonical spelling");
-    app.command(&format!("authentication:logout-everywhere users {lower}"))
+    app.command(&format!("authentication:logout-everywhere users {upper}"))
         .await
         .assert_successful();
 }
@@ -229,16 +249,19 @@ async fn the_guard_scaffold_keys_its_model_as_the_build_does(app: Application) {
     let base = laravel::config().app.base_path.clone();
     app.command("authentication:guard admins").await.assert_successful();
     let model = std::fs::read_to_string(base.join("src/models/admin.rs")).unwrap();
-    let (field, make) = if account_key_type() == "uuid" {
-        ("pub id: laravel::str::Uuid,", "id: laravel::str::uuid7(),")
+    let (key, make) = if account_key_type() == "uuid" {
+        ("laravel::str::Uuid", "id: laravel::str::uuid7(),")
     } else {
-        ("pub id: laravel::str::Ulid,", "id: laravel::str::ulid(),")
+        (
+            "auth_for_rust_laravel::AccountKey",
+            "id: auth_for_rust_laravel::AccountKey::generate(),",
+        )
     };
-    assert!(model.contains(field) && model.contains(make), "{model}");
     assert!(
-        model.contains(&format!("type Id = laravel::str::{};", &field[22..26])),
+        model.contains(&format!("pub id: {key},")) && model.contains(make),
         "{model}"
     );
+    assert!(model.contains(&format!("type Id = {key};")), "{model}");
     let migration = std::fs::read_dir(base.join("database/migrations"))
         .unwrap()
         .flatten()

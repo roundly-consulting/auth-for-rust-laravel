@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use auth_for_rust_laravel::{
-    Account, AccountKey, AuthGuard, AuthenticationServiceProvider, account_key_type, authentication_columns,
+    Account, AccountKey, AuthGuard, AuthenticationServiceProvider, SoftDeletable, account_key_type,
+    authentication_columns,
 };
 use laravel::auth::Authenticatable;
 use laravel::crypt::Encrypted;
@@ -95,13 +96,13 @@ macro_rules! account_model {
             two_factor_columns!();
         }
 
-        impl HasPasskeys for $name {
+        impl SoftDeletable for $name {
             const DELETED_AT: Option<&'static str> = Some("deleted_at");
         }
 
-        impl HasRefreshTokens for $name {
-            const DELETED_AT: Option<&'static str> = Some("deleted_at");
-        }
+        impl HasPasskeys for $name {}
+
+        impl HasRefreshTokens for $name {}
 
         impl Account for $name {
             authentication_columns!();
@@ -168,6 +169,8 @@ impl Authenticatable for Member {
         None
     }
 }
+
+impl SoftDeletable for Member {}
 
 impl HasRefreshTokens for Member {}
 
@@ -289,7 +292,7 @@ pub fn new_key() -> AccountKey {
 /// A new account key (PHP's `HasUlids`).
 #[cfg(feature = "ulid-keys")]
 pub fn new_key() -> AccountKey {
-    laravel::str::ulid()
+    AccountKey::generate()
 }
 
 /// The environment of the PHP twin's tests.

@@ -6,6 +6,19 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
 
 ## Unreleased
 
+### Changed
+
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`.
+- Account models implement the toolkit's `SoftDeletable`, re-exported as
+  `auth_for_rust_laravel::SoftDeletable`, because refresh-tokens, two-factor and passkeys now
+  require it: move `const DELETED_AT` from `impl HasRefreshTokens` / `impl HasPasskeys` to
+  `impl SoftDeletable for <Model>`. `authentication:guard` writes that impl.
+- With `ulid-keys`, `AccountKey` is the toolkit's `LowerUlid` (refresh-tokens and passkeys moved
+  their owner keys to it): account keys and every column naming one (`account_id`, `inviter_id`,
+  the morph ids) are bound and stored lower case, as PHP's `HasUlids` stores them. A `ModelRef`,
+  token `sub` or command argument still reads either case. `authentication:guard` keys a ULID model
+  by `auth_for_rust_laravel::AccountKey`.
+
 ### Added
 
 - Multi-guard account authentication, the twin of `auth-for-laravel` 2.4.0, sharing its four tables,

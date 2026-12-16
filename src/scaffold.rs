@@ -23,7 +23,7 @@ impl GuardScaffold {
     #[allow(clippy::too_many_lines, reason = "the model template")]
     pub(crate) fn model(&self) -> String {
         let mut imports = vec![
-            "auth_for_rust_laravel::{Account, authentication_columns}",
+            "auth_for_rust_laravel::{Account, SoftDeletable, authentication_columns}",
             "laravel::auth::Authenticatable",
             "laravel::hash::PasswordHash",
             "laravel::model::{Faker, IntoCreate, create, factory, model}",
@@ -58,7 +58,11 @@ impl GuardScaffold {
         // `authentication.key_type`).
         let (key, new_key) = match crate::keys::account_key_type() {
             "uuid" => ("laravel::str::Uuid", "\n            id: laravel::str::uuid7(),"),
-            "ulid" => ("laravel::str::Ulid", "\n            id: laravel::str::ulid(),"),
+            // A lower-case ULID (the toolkit's `LowerUlid`), as `HasUlids` stores it.
+            "ulid" => (
+                "auth_for_rust_laravel::AccountKey",
+                "\n            id: auth_for_rust_laravel::AccountKey::generate(),",
+            ),
             _ => ("i64", ""),
         };
         let id_field = format!("    pub id: {key},");
@@ -104,8 +108,9 @@ impl GuardScaffold {
         );
         let _ = writeln!(
             out,
-            "impl HasRefreshTokens for {class} {{\n    const DELETED_AT: Option<&'static str> = Some(\"deleted_at\");\n}}\n"
+            "impl SoftDeletable for {class} {{\n    const DELETED_AT: Option<&'static str> = Some(\"deleted_at\");\n}}\n"
         );
+        let _ = writeln!(out, "impl HasRefreshTokens for {class} {{}}\n");
         if self.two_factor {
             let _ = writeln!(
                 out,
@@ -113,10 +118,7 @@ impl GuardScaffold {
             );
         }
         if self.passkeys {
-            let _ = writeln!(
-                out,
-                "impl HasPasskeys for {class} {{\n    const DELETED_AT: Option<&'static str> = Some(\"deleted_at\");\n}}\n"
-            );
+            let _ = writeln!(out, "impl HasPasskeys for {class} {{}}\n");
         }
         let _ = writeln!(
             out,
@@ -156,7 +158,7 @@ impl GuardScaffold {
             out,
             "use auth_for_rust_laravel::schema::{{AuthenticationColumnNames, define_authentication_columns}};"
         );
-        let _ = writeln!(out, "use laravel::db::AnyTransaction;");
+        let _ = writeln!(out, "use laravel::db::Transaction;");
         if self.two_factor {
             let _ = writeln!(
                 out,
@@ -165,7 +167,7 @@ impl GuardScaffold {
         }
         let _ = writeln!(
             out,
-            "\npub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {{"
+            "\npub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {{"
         );
         let _ = writeln!(out, "    tx.schema()\n        .create(\"{}\", |table| {{", self.table);
         match crate::keys::account_key_type() {

@@ -49,6 +49,9 @@ pub use support::mail::{AuthenticationMail, MailAction, MailContent};
 // the enums' `label()`/`to_options()` (`Helpers`) without adding the toolkit or the enums crate.
 pub use enums_for_rust_laravel::Helpers;
 pub use package_toolkit_for_rust_laravel::async_trait;
+/// The host-model soft-delete hook every account model implements (`impl SoftDeletable for User {}`),
+/// shared with refresh-tokens, two-factor and passkeys.
+pub use package_toolkit_for_rust_laravel::database::SoftDeletable;
 pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 
 /// The API of the running application: `authentication().await?.guard(None)?.attempt(…)`.

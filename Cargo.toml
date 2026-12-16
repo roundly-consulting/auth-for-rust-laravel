@@ -33,7 +33,7 @@ ulid-keys = ["refresh-tokens-for-rust-laravel/ulid-keys", "passkeys-for-rust-lar
 features = ["sqlite", "testing"]
 
 [dependencies]
-laravel-rust = { version = "0.2", default-features = false, features = ["database"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
 package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
 crypto-for-rust-laravel = { version = "0.1", path = "../crypto-for-rust-laravel" }
 enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
@@ -57,14 +57,14 @@ tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
 auth-for-rust-laravel = { path = ".", features = ["testing"] }
-laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
 passkeys-for-rust-laravel = { version = "0.1", path = "../passkeys-for-rust-laravel", features = ["testing"] }
 testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 http = "1"
 axum = { version = "0.8", default-features = false }
 # Only to mark a test process as a queue worker (`task::ticks::start` is hidden in the facade).
-laravel-core = { package = "laravel-rust-core", version = "0.2", default-features = false }
+laravel-core = { package = "laravel-rust-core", version = "0.3", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

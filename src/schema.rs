@@ -4,12 +4,12 @@
 //! `failed_login_count`.
 //!
 //! ```ignore
-//! pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+//! pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 //!     auth_for_rust_laravel::schema::add_missing_authentication_columns(tx, "users", &AuthenticationColumnNames::default()).await
 //! }
 //! ```
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 use laravel::db::schema::Blueprint;
 
 /// The names of the account columns (the PHP `authentication.columns.*` keys).
@@ -75,7 +75,7 @@ pub fn define_authentication_columns(table: &mut Blueprint, names: &Authenticati
 
 /// Adds the account columns `table` doesn't have yet.
 pub async fn add_missing_authentication_columns(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     table: &str,
     names: &AuthenticationColumnNames,
 ) -> laravel::Result<()> {
@@ -93,7 +93,7 @@ pub async fn add_missing_authentication_columns(
 
 /// Drops every account column from `table`.
 pub async fn drop_authentication_columns(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     table: &str,
     names: &AuthenticationColumnNames,
 ) -> laravel::Result<()> {

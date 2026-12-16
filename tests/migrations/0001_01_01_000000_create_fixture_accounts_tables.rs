@@ -3,7 +3,7 @@
 //! and `operators`, a model that is no account.
 
 use auth_for_rust_laravel::schema::{AuthenticationColumnNames, define_authentication_columns};
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 use two_factor_for_rust_laravel::schema::{TwoFactorColumnNames, define_two_factor_columns};
 
 /// The account key column, typed as the build keys accounts.
@@ -23,7 +23,7 @@ fn account_key(table: &mut laravel::db::schema::Blueprint) {
     }
 }
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     for name in ["users", "clients"] {
         tx.schema()
             .create(name, |table| {

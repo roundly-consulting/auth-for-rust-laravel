@@ -1,8 +1,8 @@
 //! `auth_one_time_tokens`: magic links, email codes, reset and verification links (digests only).
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("auth_one_time_tokens", |table| {
             table.id();
