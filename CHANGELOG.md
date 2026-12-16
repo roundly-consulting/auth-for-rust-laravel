@@ -22,6 +22,10 @@ All notable changes to `auth-for-rust-laravel` are documented in this file. The 
   the morph ids) are bound and stored lower case, as PHP's `HasUlids` stores them. A `ModelRef`,
   token `sub` or command argument still reads either case. `authentication:guard` keys a ULID model
   by `auth_for_rust_laravel::AccountKey`.
+- A timezone (`PATCH /auth/locale`, `update_locale`, the session context) must be in PHP's list:
+  `DateTimeZone::listIdentifiers(ALL)` or `UTC`, spelled exactly (the toolkit's
+  `timezone::is_valid`). Links such as `US/Eastern`, `Etc/UTC` and `Europe/Kiev` are now refused
+  (`422`, or dropped from the session context), as in PHP.
 
 ### Added
 

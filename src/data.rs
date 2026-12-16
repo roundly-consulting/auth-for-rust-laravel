@@ -71,7 +71,7 @@ impl SessionContext {
         self
     }
 
-    /// Sets the timezone (kept only when it is an IANA name).
+    /// Sets the timezone (kept only when PHP's `DateTimeZone::listIdentifiers()` holds it, or `UTC`).
     #[must_use]
     pub fn timezone(mut self, timezone: Option<&str>) -> Self {
         self.timezone = timezone

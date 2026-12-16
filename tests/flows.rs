@@ -184,6 +184,40 @@ async fn the_locale_is_updated(app: Application) {
     invalid.assert_status(422);
 }
 
+/// PHP's `timezone:all` rule: `DateTimeZone::listIdentifiers(ALL)` plus `UTC`, spelled exactly; no
+/// backward-compatible links (`US/Eastern`, `Etc/UTC`, `Europe/Kiev`) and no other case.
+#[laravel::test(app = common::create)]
+async fn the_timezone_must_be_in_php_s_list(app: Application) {
+    common::user("ada@example.com").await;
+    let token = common::bearer(&common::sign_in(&app, "ada@example.com").await);
+    for zone in ["UTC", "Europe/Kyiv", "America/New_York"] {
+        app.patch("/users/auth/locale")
+            .token(&token)
+            .json(json!({ "timezone": zone }))
+            .await
+            .assert_status(200);
+    }
+    for zone in ["US/Eastern", "Etc/UTC", "Europe/Kiev", "europe/bratislava", "GMT"] {
+        app.patch("/users/auth/locale")
+            .token(&token)
+            .json(json!({ "timezone": zone }))
+            .await
+            .assert_status(422);
+    }
+}
+
+#[test]
+fn the_session_context_keeps_only_php_s_timezones() {
+    use auth_for_rust_laravel::data::SessionContext;
+
+    let zone = |name: &str| SessionContext::default().timezone(Some(name)).timezone;
+    assert_eq!(zone("UTC").as_deref(), Some("UTC"));
+    assert_eq!(zone("Europe/Bratislava").as_deref(), Some("Europe/Bratislava"));
+    for link in ["US/Eastern", "Etc/UTC", "Europe/Kiev", "europe/bratislava"] {
+        assert_eq!(zone(link), None, "{link}");
+    }
+}
+
 #[laravel::test(app = common::create)]
 async fn a_forgotten_password_is_reset(app: Application) {
     let mails = laravel::mail::fake();

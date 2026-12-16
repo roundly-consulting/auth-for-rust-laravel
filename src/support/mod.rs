@@ -23,9 +23,10 @@ pub(crate) fn compose(value: &str) -> String {
         .into_owned()
 }
 
-/// Whether `zone` is an IANA timezone name the system knows.
+/// Whether PHP accepts `zone` as a timezone (its `timezone:all` rule and `listIdentifiers()`):
+/// `UTC` or a canonical IANA name, spelled exactly; links such as `US/Eastern` are refused.
 pub(crate) fn is_timezone(zone: &str) -> bool {
-    !zone.is_empty() && laravel::time::tz::db().available().any(|name| name.as_str() == zone)
+    package_toolkit_for_rust_laravel::timezone::is_valid(zone)
 }
 
 static DUMMY_HASH: LazyLock<std::sync::RwLock<Option<laravel::hash::PasswordHash>>> =
