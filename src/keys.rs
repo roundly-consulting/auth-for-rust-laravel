@@ -17,7 +17,7 @@ pub type AccountKey = i64;
 /// An account's key (the `ulid-keys` feature): bound, stored and printed lower case, as PHP's
 /// `HasUlids` stores it.
 #[cfg(feature = "ulid-keys")]
-pub type AccountKey = package_toolkit_for_rust_laravel::ulid::LowerUlid;
+pub type AccountKey = laravel::str::Ulid;
 /// An account's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type AccountKey = laravel::str::Uuid;
@@ -50,8 +50,7 @@ pub(crate) const fn described() -> &'static str {
 /// `key` as this build's account key, only in its canonical spelling, so one account never answers
 /// to two keys: an integer as `5` or `"5"` (never `"05"`, `"+5"` or `" 5"`); a UUID in its
 /// lowercase hyphenated form; a ULID in its 26 characters, all lower case (as PHP's `HasUlids`
-/// stores it and this build writes it) or all upper case (as `laravel::str::Ulid` prints it), never
-/// mixed.
+/// stores it and this build writes it) or all upper case, never mixed.
 #[must_use]
 pub(crate) fn parse(key: &RefKey) -> Option<AccountKey> {
     #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
@@ -70,8 +69,8 @@ pub(crate) fn parse(key: &RefKey) -> Option<AccountKey> {
         let RefKey::String(text) = key else {
             return None;
         };
-        // `LowerUlid` reads either case and refuses a mixed one.
-        text.parse::<AccountKey>().ok()
+        // All lower or all upper case: `Ulid`'s own `FromStr` reads mixed case too.
+        package_toolkit_for_rust_laravel::ulid::parse_one_case(text)
     }
 }
 
@@ -125,7 +124,7 @@ pub(crate) fn fake(fake: &mut laravel::model::Faker) -> AccountKey {
     #[cfg(feature = "ulid-keys")]
     {
         let _ = fake;
-        AccountKey::generate()
+        laravel::str::ulid()
     }
 }
 
@@ -140,7 +139,7 @@ pub(crate) fn new_key() -> AccountKey {
     }
     #[cfg(feature = "ulid-keys")]
     {
-        AccountKey::generate()
+        laravel::str::ulid()
     }
 }
 
@@ -208,7 +207,7 @@ mod tests {
     #[cfg(feature = "ulid-keys")]
     #[test]
     fn ulid_keys_are_upper_or_lower_case() {
-        let key = AccountKey::generate();
+        let key = laravel::str::ulid();
         let lower = key.to_string();
         assert_eq!(lower, lower.to_lowercase(), "PHP's `HasUlids` spelling");
         let upper = lower.to_uppercase();

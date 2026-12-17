@@ -93,7 +93,7 @@ pub struct AdminFactory;
 impl AdminFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Admin> {
         create!(Admin {
-            id: auth_for_rust_laravel::AccountKey::generate(),
+            id: laravel::str::ulid(),
             name: Some(fake.name()),
             email: fake.email().to_lowercase(),
             email_verified_at: Some(laravel::now().timestamp()),

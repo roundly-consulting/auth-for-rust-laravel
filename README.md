@@ -28,7 +28,7 @@ endpoints. The twin of `auth-for-laravel`, sharing its tables, tokens and respon
 
 ## Installation
 
-Requires Rust 1.99 and Laravel Rust 0.3.
+Requires Rust 1.99 and Laravel Rust 0.4.
 
 ```bash
 cargo add auth-for-rust-laravel

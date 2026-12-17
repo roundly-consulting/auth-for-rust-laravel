@@ -291,7 +291,7 @@ pub fn new_key() -> AccountKey {
 /// A new account key (PHP's `HasUlids`).
 #[cfg(feature = "ulid-keys")]
 pub fn new_key() -> AccountKey {
-    AccountKey::generate()
+    laravel::str::ulid()
 }
 
 /// The environment of the PHP twin's tests.

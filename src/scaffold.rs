@@ -58,10 +58,10 @@ impl GuardScaffold {
         // `authentication.key_type`).
         let (key, new_key) = match crate::keys::account_key_type() {
             "uuid" => ("laravel::str::Uuid", "\n            id: laravel::str::uuid7(),"),
-            // A lower-case ULID (the toolkit's `LowerUlid`), as `HasUlids` stores it.
+            // A lower-case ULID (the framework's `Ulid`), as `HasUlids` stores it.
             "ulid" => (
                 "auth_for_rust_laravel::AccountKey",
-                "\n            id: auth_for_rust_laravel::AccountKey::generate(),",
+                "\n            id: laravel::str::ulid(),",
             ),
             _ => ("i64", ""),
         };

@@ -1,6 +1,6 @@
 [package]
 name = "auth-for-rust-laravel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Authentication for Laravel Rust: password, magic-link, email-OTP and passkey login, two-factor challenges, JWT sessions with rotating refresh tokens, invitations and email verification."
@@ -33,15 +33,15 @@ ulid-keys = ["refresh-tokens-for-rust-laravel/ulid-keys", "passkeys-for-rust-lar
 features = ["sqlite", "testing"]
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
-crypto-for-rust-laravel = { version = "0.1" }
-enums-for-rust-laravel = { version = "0.1" }
-jwt-for-rust-laravel = { version = "0.1" }
-refresh-tokens-for-rust-laravel = { version = "0.1" }
-two-factor-for-rust-laravel = { version = "0.1" }
-passkeys-for-rust-laravel = { version = "0.1" }
-qr-for-rust-laravel = { version = "0.1" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.2", features = ["database"] }
+crypto-for-rust-laravel = { version = "0.2" }
+enums-for-rust-laravel = { version = "0.2" }
+jwt-for-rust-laravel = { version = "0.2" }
+refresh-tokens-for-rust-laravel = { version = "0.2" }
+two-factor-for-rust-laravel = { version = "0.2" }
+passkeys-for-rust-laravel = { version = "0.2" }
+qr-for-rust-laravel = { version = "0.2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
@@ -57,14 +57,14 @@ tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
 auth-for-rust-laravel = { path = ".", features = ["testing"] }
-laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-passkeys-for-rust-laravel = { version = "0.1", features = ["testing"] }
-testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
+laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite"] }
+passkeys-for-rust-laravel = { version = "0.2", features = ["testing"] }
+testing-for-rust-laravel = { version = "0.2", features = ["schema"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 http = "1"
 axum = { version = "0.8", default-features = false }
 # Only to mark a test process as a queue worker (`task::ticks::start` is hidden in the facade).
-laravel-core = { package = "laravel-rust-core", version = "0.3", default-features = false }
+laravel-core = { package = "laravel-rust-core", version = "0.4", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

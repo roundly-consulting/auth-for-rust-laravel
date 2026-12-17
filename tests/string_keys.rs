@@ -252,10 +252,7 @@ async fn the_guard_scaffold_keys_its_model_as_the_build_does(app: Application) {
     let (key, make) = if account_key_type() == "uuid" {
         ("laravel::str::Uuid", "id: laravel::str::uuid7(),")
     } else {
-        (
-            "auth_for_rust_laravel::AccountKey",
-            "id: auth_for_rust_laravel::AccountKey::generate(),",
-        )
+        ("auth_for_rust_laravel::AccountKey", "id: laravel::str::ulid(),")
     };
     assert!(
         model.contains(&format!("pub id: {key},")) && model.contains(make),
