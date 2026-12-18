@@ -85,12 +85,27 @@ async fn every_model_has_a_factory(app: Application) {
     );
 }
 
-#[laravel::test(app = common::create)]
+/// MySQL commits the test's transaction (and drops its savepoints) at the first DDL statement, so
+/// there the schema helpers run on a database of their own, without one.
+fn schema_app() -> Application {
+    let url = std::env::var("DATABASE_URL").unwrap_or_default();
+    if !url.starts_with("mysql") {
+        return common::create();
+    }
+    let (base, database) = url.rsplit_once('/').unwrap_or((url.as_str(), "testing"));
+    let url = format!("{base}/{database}_auth_schema_helpers");
+    common::configure_without_refresh(common::provider(), &[("DATABASE_URL", url.as_str())]).create()
+}
+
+#[laravel::test(app = schema_app)]
 async fn the_schema_helpers_add_and_drop_the_account_columns(app: Application) {
     use auth_for_rust_laravel::schema::{
         AuthenticationColumnNames, add_missing_authentication_columns, drop_authentication_columns,
     };
 
+    if std::env::var("DATABASE_URL").is_ok_and(|url| url.starts_with("mysql")) {
+        app.command("migrate:fresh --force").await.assert_successful();
+    }
     let names = AuthenticationColumnNames::default();
     let connection = laravel::db::default_connection().unwrap();
     let mut tx = connection.begin().await.unwrap();
@@ -107,5 +122,4 @@ async fn the_schema_helpers_add_and_drop_the_account_columns(app: Application) {
     drop_authentication_columns(&mut tx, "operators", &names).await.unwrap();
     assert!(!tx.schema().has_column("operators", "token_version").await.unwrap());
     tx.rollback().await.unwrap();
-    let _ = app;
 }

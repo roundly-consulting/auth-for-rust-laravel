@@ -1,5 +1,5 @@
 //! True concurrency on a database of its own (a file on SQLite, its own database on
-//! PostgreSQL), with no test transaction: a single-use token is consumed exactly once (the PHP
+//! PostgreSQL and MySQL), with no test transaction: a single-use token is consumed exactly once (the PHP
 //! `lets two concurrent accepts create exactly one account`), and no session outlives a password
 //! reset that raced its login (the PHP `lets no session outlive an invalidation that raced its login`).
 
@@ -23,7 +23,7 @@ const RACERS: usize = 8;
 /// A database of its own for `name`, so no other test sees the racing rows.
 fn database(name: &str) -> String {
     let url = std::env::var("DATABASE_URL").unwrap_or_default();
-    if url.starts_with("postgres") {
+    if url.starts_with("postgres") || url.starts_with("mysql") {
         let (base, database) = url.rsplit_once('/').unwrap_or((url.as_str(), "testing"));
         return format!("{base}/{database}_auth_race_{name}");
     }
